@@ -1,5 +1,26 @@
+import type { ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+
+import { safeUrl } from './markdown-urls.ts';
+
+// ExternalLink opens an http(s) target in a new tab. A target the URL policy
+// dropped leaves the text alone.
+const ExternalLink = ({ href, children }: { href?: string; children?: ReactNode }) => {
+  if (!href) {
+    return children ? <span>{children}</span> : null;
+  }
+  return (
+    <a
+      className="text-sky-300 underline decoration-sky-400/40 underline-offset-2 hover:text-sky-200"
+      href={href}
+      rel="noreferrer"
+      target="_blank"
+    >
+      {children}
+    </a>
+  );
+};
 
 type MarkdownContentProps = {
   content?: string;
@@ -15,21 +36,21 @@ export const MarkdownContent = ({ content, className }: MarkdownContentProps) =>
     <div className={className}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        // Only http(s) targets survive. The agent's text can be steered by
+        // what is on the host's screen, so nothing it writes is fetched
+        // without a click: an image becomes a link to it.
+        urlTransform={safeUrl}
         components={{
           p: ({ children }) => (
             <p className="my-2 whitespace-pre-wrap wrap-break-word leading-6 first:mt-0 last:mb-0">
               {children}
             </p>
           ),
-          a: ({ children, href }) => (
-            <a
-              className="text-sky-300 underline decoration-sky-400/40 underline-offset-2 hover:text-sky-200"
-              href={href}
-              rel="noreferrer"
-              target="_blank"
-            >
-              {children}
-            </a>
+          a: ({ children, href }) => <ExternalLink href={href}>{children}</ExternalLink>,
+          img: ({ alt, src }) => (
+            <ExternalLink href={typeof src === 'string' ? src : undefined}>
+              {alt || src}
+            </ExternalLink>
           ),
           ul: ({ children }) => <ul className="my-2 list-disc pl-5">{children}</ul>,
           ol: ({ children }) => <ol className="my-2 list-decimal pl-5">{children}</ol>,
