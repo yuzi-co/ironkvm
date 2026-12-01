@@ -62,6 +62,13 @@ IF=${IF:-eth0}
 
 PIDFILE=/tmp/ethwatch.pid
 
+# pid_read prints the PID in a PID file under /tmp, if root wrote it. Anyone
+# can create a file there, and a PID planted by another account would make
+# stop kill that account's choice of process.
+pid_read() {
+    [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = 0 ] && cat "$1"
+}
+
 # --- watch ---
 # One pass of the loop is tick, and the loop does nothing but sleep between
 # them, so tools/network/test-ethwatch.sh lifts this block out and runs tick
@@ -177,14 +184,15 @@ watch_loop() {
 start() {
     printf "ethwatch: "
 
-    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-        echo "already running (pid $(cat "$PIDFILE"))"
+    if [ -f "$PIDFILE" ] && kill -0 "$(pid_read "$PIDFILE")" 2>/dev/null; then
+        echo "already running (pid $(pid_read "$PIDFILE"))"
         return 0
     fi
 
     # setsid for the reason S98supervise gives: a loop merely backgrounded
     # holds an ssh session that ran `start` open.
     setsid "$0" __watch < /dev/null > /dev/null 2>&1 &
+    rm -f "$PIDFILE"
     echo "$!" > "$PIDFILE"
     log "watching the gateway on $IF every ${INTERVAL}s, DHCP restart after $((FAIL_LIMIT * INTERVAL))s"
     if [ -e "$NODHCP" ]; then
@@ -197,7 +205,7 @@ start() {
 stop() {
     printf "ethwatch: "
     if [ -f "$PIDFILE" ]; then
-        kill "$(cat "$PIDFILE")" 2>/dev/null
+        kill "$(pid_read "$PIDFILE")" 2>/dev/null
         rm -f "$PIDFILE"
         echo "stopped"
     else

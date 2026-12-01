@@ -2,7 +2,17 @@
 
 . /etc/profile
 
+# The server reads this flag to let /api/network/wifi through without a login,
+# so it counts only as root's file (server/service/network/wifi.go); start
+# replaces whatever is there.
 APFLAG_FILE=/tmp/wifiap
+
+# pid_read prints the PID in a PID file under /tmp, if root wrote it. Anyone
+# can create a file there, and a PID planted by another account would make
+# stop kill that account's choice of process.
+pid_read() {
+    [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = 0 ] && cat "$1"
+}
 
 # The wireless interface. A second board names it something else, so the name
 # is a fact about the board and comes from the description.
@@ -119,15 +129,18 @@ start() {
         mv /boot/wifi.pass /etc/kvm/wifi.pass
 
         chown root:root /etc/kvm/wifi.ssid /etc/kvm/wifi.pass
-        chmod 644 /etc/kvm/wifi.ssid /etc/kvm/wifi.pass
     fi
+    # The network's password, readable by root alone. Files saved before
+    # this were 0644.
+    chmod 600 /etc/kvm/wifi.ssid /etc/kvm/wifi.pass 2>/dev/null
     if [ -e /etc/kvm/wifi.ssid ]; then
         ssid=$(cat /etc/kvm/wifi.ssid)
     fi
     if [ -e /etc/kvm/wifi.pass ]; then
         pass=$(cat /etc/kvm/wifi.pass)
     fi
-    gen_wpa_conf "$ssid" "$pass" >/etc/wpa_supplicant.conf
+    rm -f /etc/wpa_supplicant.conf
+    (umask 077; gen_wpa_conf "$ssid" "$pass" >/etc/wpa_supplicant.conf)
     wpa_supplicant -B -i "$IF" -c /etc/wpa_supplicant.conf
     if [ ! -e /boot/wifi.nodhcp ]; then
         (udhcpc -i "$IF" -t 10 -T 1 -A 5 -O 121 -B -b ${DHCP_HOSTNAME:+-x "hostname:$DHCP_HOSTNAME"} -p "/run/udhcpc.$IF.pid") &
@@ -197,9 +210,8 @@ ap_start() {
     hostapd -B -i "$IF" /etc/hostapd.conf
     udhcpd -S "/etc/udhcpd.$IF.conf"
 
-    if [ ! -f "$APFLAG_FILE" ]; then
-        touch "$APFLAG_FILE"
-    fi
+    rm -f "$APFLAG_FILE"
+    touch "$APFLAG_FILE"
 
 }
 
@@ -216,7 +228,7 @@ stop() {
         rm -f "/var/run/udhcpd.$IF.pid"
     fi
     if [ -e /tmp/dnsmasq.run ]; then
-        kill $(cat /tmp/dnsmasq.run) || true
+        kill $(pid_read /tmp/dnsmasq.run) || true
         rm -f /tmp/dnsmasq.run
     fi
     # if [ -e /etc/wpa_supplicant.conf]

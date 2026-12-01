@@ -30,6 +30,13 @@ LOG="$LOG_DIR/vi-errors.log"
 SOURCE=/var/log/messages
 PIDFILE=/tmp/vidiag.pid
 
+# pid_read prints the PID in a PID file under /tmp, if root wrote it. Anyone
+# can create a file there, and a PID planted by another account would make
+# stop kill that account's choice of process.
+pid_read() {
+    [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = 0 ] && cat "$1"
+}
+
 # The server's own output. libkvm reports a capture pipeline that does not
 # start with printf, and the driver never sends those messages to the syslog,
 # so this file is the only place they appear. S95nanokvm creates it.
@@ -269,13 +276,14 @@ start() {
     # stop() needs. The reader is a pipeline, so killing the recorded process
     # leaves the tail behind; killing the group takes both.
     setsid "$0" __collect </dev/null >/dev/null 2>&1 &
+    rm -f "$PIDFILE"
     echo $! > "$PIDFILE"
     echo "vidiag: collecting to $LOG"
 }
 
 stop() {
     [ -f "$PIDFILE" ] || return 0
-    pid=$(cat "$PIDFILE")
+    pid=$(pid_read "$PIDFILE")
     rm -f "$PIDFILE"
     [ -n "$pid" ] || return 0
 

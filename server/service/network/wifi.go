@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 
 	"NanoKVM-Server/proto"
@@ -188,12 +189,12 @@ func (s *Service) DisconnectWifi(c *gin.Context) {
 }
 
 func connect(ssid string, password string) error {
-	if err := os.WriteFile(WiFiSSID, []byte(ssid), 0o644); err != nil {
+	if err := writePrivateFile(WiFiSSID, []byte(ssid)); err != nil {
 		log.Errorf("failed to save wifi ssid: %s", err)
 		return err
 	}
 
-	if err := os.WriteFile(WiFiPasswd, []byte(password), 0o644); err != nil {
+	if err := writePrivateFile(WiFiPasswd, []byte(password)); err != nil {
 		log.Errorf("failed to save wifi password: %s", err)
 		return err
 	}
@@ -211,9 +212,30 @@ func isSupported() bool {
 	return err == nil
 }
 
+// writePrivateFile writes the network's name or password readable by root
+// alone. os.WriteFile keeps the mode of a file that exists, and those saved
+// before were 0644.
+func writePrivateFile(path string, data []byte) error {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
+}
+
+// isAPMode reports whether S30wifi runs the setup access point. In that mode
+// /api/network/wifi takes the AP key instead of a login, so the flag counts
+// only as a regular file of root's: /tmp is open to every account.
 func isAPMode() bool {
-	_, err := os.Stat(WiFiApModeFile)
-	return err == nil
+	return rootOwnedFile(WiFiApModeFile)
+}
+
+func rootOwnedFile(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == 0
 }
 
 func isConnected() bool {

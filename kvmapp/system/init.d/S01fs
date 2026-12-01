@@ -758,6 +758,27 @@ version_boot() {
 }
 # --- end version boot ---
 
+# harden_shared_dirs narrows what /tmp and /dev/shm, open to every account,
+# let one account do to another. avahi runs as its own user, and add-ons may
+# bring more.
+#
+# The fs.protected_* switches stop root from following another account's
+# symlink or hard link in a sticky directory, or writing into its FIFO or
+# file there: a PID file planted in /tmp can no longer redirect a write. Both
+# tmpfs lose set-user-ID and device files, and /dev/shm, which nothing runs
+# from, loses exec. /tmp keeps it: the server and kvm_system run from there.
+harden_shared_dirs() {
+        for _k in protected_symlinks protected_hardlinks protected_fifos protected_regular
+        do
+                [ -w "/proc/sys/fs/$_k" ] && echo 1 > "/proc/sys/fs/$_k"
+        done
+        mount -o remount,nosuid,nodev /tmp 2>/dev/null
+        mount -o remount,nosuid,nodev,noexec /dev/shm 2>/dev/null
+        # A remount does not take mode= on busybox.
+        chmod 1777 /dev/shm
+        return 0
+}
+
 if [ "$1" = "start" ]
 then
         if version_boot
@@ -787,6 +808,7 @@ then
         mount -t vfat "$(devinfo_part BOOT_PART)" /boot
         mount -t configfs configfs /sys/kernel/config
         mount -t debugfs debugfs /sys/kernel/debug
+        harden_shared_dirs
 
         if version_boot
         then
