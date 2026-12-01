@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useAtomValue } from 'jotai';
 
+import { sendKey } from '@/api/hid.ts';
 import { getOperatingSystem } from '@/lib/browser.ts';
+import { getExtendedKey } from '@/lib/extended-keys.ts';
 import { KeyboardReport } from '@/lib/keyboard.ts';
 import { isModifier } from '@/lib/keymap';
 import { client, MessageEvent } from '@/lib/websocket.ts';
@@ -109,6 +111,17 @@ export const Keyboard = () => {
 
       if (pressedKeys.current.has(code) || swallowedKeys.current.has(code)) return;
 
+      // A media or browser key goes out as a Consumer or System Control
+      // press of its own, not in the keyboard report. Auto-repeat would press
+      // it again, so only the first keydown counts.
+      const extended = getExtendedKey(code);
+      if (extended) {
+        if (!event.repeat) {
+          sendKey(extended.page, extended.usage).catch((err) => console.log(err));
+        }
+        return;
+      }
+
       // Handle paste shortcut. Its modifiers have reached the host already;
       // they are released first, or the host would read the pasted text as
       // Ctrl+Alt+Shift chords.
@@ -139,7 +152,7 @@ export const Keyboard = () => {
       const code = normalizeKeyCode(event, os);
       if (!code) return;
 
-      if (swallowedKeys.current.delete(code)) {
+      if (swallowedKeys.current.delete(code) || getExtendedKey(code)) {
         event.preventDefault();
         event.stopPropagation();
         return;
