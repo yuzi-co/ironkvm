@@ -84,7 +84,7 @@ func serveLicenseFile(manifest *licenses.Manifest) gin.HandlerFunc {
 
 		c.DataFromReader(http.StatusOK, size, "text/plain; charset=utf-8", io.LimitReader(file, size), map[string]string{
 			"X-Content-Type-Options":  "nosniff",
-			"Content-Security-Policy": "default-src 'none'",
+			"Content-Security-Policy": "default-src 'none'; frame-ancestors 'self'",
 			"Cache-Control":           "no-cache",
 		})
 	}

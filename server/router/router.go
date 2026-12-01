@@ -24,7 +24,8 @@ import (
 func Init(r *gin.Engine) {
 	// Engine middleware applies only to the routes registered after it, so
 	// these go first: every route, the static UI and the login included, is
-	// behind both.
+	// behind all of them.
+	r.Use(middleware.SecurityHeaders())
 	r.Use(allowlist.Middleware())
 	audit.SetIdentity(requestIdentity)
 	r.Use(audit.Middleware())
