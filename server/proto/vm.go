@@ -98,15 +98,6 @@ type DeleteScriptReq struct {
 	Name string `validate:"required"`
 }
 
-// autostart
-type GetAutostartRsp struct {
-	Files []string `json:"files"`
-}
-
-type UploadAutostartReq struct {
-	Content string `json:"content"`
-}
-
 // VirtualDeviceState separates what was asked for from what is running. The two
 // differ when the USB controller ran out of endpoints and the boot script gave
 // the function up: the marker is still there, and the function is not.

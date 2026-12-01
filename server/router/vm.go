@@ -112,11 +112,6 @@ func vmRouter(r *gin.Engine) {
 	admin.POST("/vm/tls/cert", service.SetTlsCert)         // install an uploaded certificate
 	admin.DELETE("/vm/tls/cert", service.RestoreTlsCert)   // back to the self-signed certificate
 
-	admin.GET("/vm/autostart", service.GetAutostart)              // get autostart list
-	admin.GET("/vm/autostart/:name", service.GetAutostartContent) // get autostart content
-	admin.DELETE("/vm/autostart/:name", service.DeleteAutostart)  // delete autostart script
-	admin.POST("/vm/autostart/:name", service.UploadAutostart)    // upload autostart script
-
 	api.GET("/vm/ion", service.GetIon) // get ION carveout state
 
 	admin.POST("/vm/system/reboot", service.Reboot) // reboot system
