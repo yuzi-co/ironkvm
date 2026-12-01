@@ -80,3 +80,26 @@ func TestSameOriginRejectsOriginWithoutHost(t *testing.T) {
 		t.Fatal("origin without a host must be rejected")
 	}
 }
+
+func TestSameOriginRejectsOtherPortOnSameHost(t *testing.T) {
+	// Another program on the device, on its own port, is not the KVM.
+	if SameOrigin(requestWithOrigin("nanokvm.local", "http://nanokvm.local:8080")) {
+		t.Fatal("origin on another port must be rejected when the request came to a default port")
+	}
+	if SameOrigin(requestWithOrigin("nanokvm.local:8443", "https://nanokvm.local:9000")) {
+		t.Fatal("origin on another port must be rejected")
+	}
+	if SameOrigin(requestWithOrigin("nanokvm.local:8443", "https://nanokvm.local")) {
+		t.Fatal("origin on the default port must be rejected when the request names another")
+	}
+}
+
+func TestSameOriginAllowsDefaultPortOrigins(t *testing.T) {
+	// A reverse proxy that serves https may reach the device over http and
+	// pass the Host header without a port.
+	for _, origin := range []string{"https://kvm.example", "https://kvm.example:443", "http://kvm.example"} {
+		if !SameOrigin(requestWithOrigin("kvm.example", origin)) {
+			t.Fatalf("%s must be allowed for a Host without a port", origin)
+		}
+	}
+}

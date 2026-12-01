@@ -22,8 +22,14 @@ import (
 // to is what stops a hostile page from riding the session cookie (CSRF and
 // cross-site websocket hijacking). Requests without an Origin header come from
 // non-browser clients, which cannot be driven by a web page, and are allowed.
-// Only the hostname is compared: the device serves the same UI over both http
-// and https, so an origin arriving on the other port is still the same device.
+//
+// The port counts too: a page served by another program on the device, an
+// add-on on its own port for example, is not the KVM. When the Host header
+// names a port, the origin must use the same one. When it names none, the
+// request came to a default port, and the origin must use a default port as
+// well, 80 or 443: a reverse proxy may speak http to the device for a page
+// the browser loaded over https, and with HTTPS on, plain http on the device
+// only redirects, so the UI is never served from both.
 func SameOrigin(r *http.Request) bool {
 	if r == nil {
 		return false
@@ -39,7 +45,41 @@ func SameOrigin(r *http.Request) bool {
 		return false
 	}
 
-	return strings.EqualFold(u.Hostname(), hostname(r.Host))
+	if !strings.EqualFold(u.Hostname(), hostname(r.Host)) {
+		return false
+	}
+
+	return samePort(originPort(u), hostPort(r.Host))
+}
+
+// originPort is the port of an origin, the default of its scheme when it
+// names none, or "" for a scheme without one.
+func originPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	}
+	return ""
+}
+
+// hostPort is the port a Host header names, or "" when it names none.
+func hostPort(hostport string) string {
+	if _, port, err := net.SplitHostPort(hostport); err == nil {
+		return port
+	}
+	return ""
+}
+
+func samePort(origin, host string) bool {
+	if host == "" {
+		return origin == "80" || origin == "443"
+	}
+	return origin == host
 }
 
 // allowByOrigin applies SameOrigin unless authentication is switched off, a
