@@ -1059,8 +1059,16 @@ usb_identity_read() {
     usb_product='NanoKVM'
     usb_serial=
 
-    [ -e /boot/usb.vid ] && usb_vid=$(cat /boot/usb.vid)
-    [ -e /boot/usb.pid ] && usb_pid=$(cat /boot/usb.pid)
+    # The older one-value files take the same check: written on Windows,
+    # "0x1234" became ID 0.
+    if [ -e /boot/usb.vid ]; then
+        _idv=$(usb_identity_legacy /boot/usb.vid)
+        if usb_identity_id "$_idv"; then usb_vid=$_idv; else echo "usb: /boot/usb.vid: bad vid '$_idv'"; fi
+    fi
+    if [ -e /boot/usb.pid ]; then
+        _idv=$(usb_identity_legacy /boot/usb.pid)
+        if usb_identity_id "$_idv"; then usb_pid=$_idv; else echo "usb: /boot/usb.pid: bad pid '$_idv'"; fi
+    fi
 
     _idfile=${USB_IDENTITY_FILE:-/etc/kvm/usb-identity}
     [ -r "$_idfile" ] || return 0
@@ -1086,6 +1094,16 @@ usb_identity_read() {
 # usb_identity_field prints the first value of one key in the identity file.
 usb_identity_field() {
     sed -n "s/^$2=//p" "$1" | head -n 1
+}
+
+# usb_identity_legacy prints the first line of /boot/usb.vid or usb.pid
+# without a CR or blanks, with 0x in front of four bare hex digits.
+usb_identity_legacy() {
+    _l=$(head -n 1 "$1" | tr -d ' 	')
+    case "$_l" in
+        [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) _l=0x$_l ;;
+    esac
+    printf '%s' "$_l"
 }
 
 # usb_identity_id accepts 0x and four hex digits, and not zero.
