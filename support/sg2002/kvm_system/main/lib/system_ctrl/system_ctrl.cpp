@@ -1,5 +1,10 @@
 #include "system_ctrl.h"
 
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/random.h>
+#include <unistd.h>
+
 using namespace maix;
 using namespace maix::sys;
 
@@ -94,30 +99,84 @@ void kvm_wifi_web_config_process()
 	}
 }
 
+// The Wi-Fi AP key is the WPA2 passphrase of the setup network and the key
+// for /api/network/wifi, which takes no login. It used to be four digits
+// from rand() seeded with the clock, each written twice: 7,290 keys, found
+// offline from one captured handshake in moments, and with it the home
+// network's password the user then sends over the setup network.
+//
+// Ten characters from 32 that the OLED's 6x8 font cannot confuse (no 0, 1,
+// l or o) give 50 bits. Ten is what fits across the 64-pixel panel.
+#define AP_KEY_LEN 10
+static const char ap_key_alphabet[] = "abcdefghijkmnpqrstuvwxyz23456789";
+
+// ap_key_random fills buf with n random bytes from the kernel.
+static bool ap_key_random(unsigned char *buf, size_t n)
+{
+	size_t got = 0;
+	while (got < n) {
+		ssize_t r = getrandom(buf + got, n - got, 0);
+		if (r < 0) {
+			if (errno == EINTR) continue;
+			return false;
+		}
+		got += (size_t)r;
+	}
+	return true;
+}
+
+// ap_key_generate writes a new key and its NUL into key.
+static bool ap_key_generate(char *key)
+{
+	static_assert(sizeof(ap_key_alphabet) - 1 == 32, "the mask below needs 32 symbols");
+	unsigned char bytes[AP_KEY_LEN];
+	if (!ap_key_random(bytes, sizeof(bytes))) return false;
+	for (int i = 0; i < AP_KEY_LEN; i++) {
+		// 256 is a multiple of 32, so the mask takes every symbol equally.
+		key[i] = ap_key_alphabet[bytes[i] & 31];
+	}
+	key[AP_KEY_LEN] = '\0';
+	return true;
+}
+
+// ap_write_file replaces path with data, readable by root alone, by writing
+// a copy and renaming it over the file, so a reader never sees half of it.
+static bool ap_write_file(const char *path, const char *data)
+{
+	char tmp[128];
+	snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+	int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+	if (fd < 0) return false;
+	size_t len = strlen(data);
+	bool ok = write(fd, data, len) == (ssize_t)len && fsync(fd) == 0;
+	// O_CREAT keeps the mode of a file left over from an earlier attempt.
+	ok = fchmod(fd, 0600) == 0 && ok;
+	ok = close(fd) == 0 && ok;
+	if (!ok || rename(tmp, path) != 0) {
+		unlink(tmp);
+		return false;
+	}
+	return true;
+}
+
 void kvm_wifi_config_process()
-{	
-	int temp;
-	char ran_num;
-	static char cmd[70];
+{
+	static char pass_line[AP_KEY_LEN + 2];
 	switch(kvm_sys_state.wifi_config_process){
 		case -1:
 			// printf("[kvms]Not in the process of configuring WiFi\n");
 			break;
 		case 0: // 启动wifi
-			srand((unsigned)time::time_ms());
-			for(temp = 0; temp < 4; temp++){
-				do{
-					ran_num = (char)rand()%10 + '0';
-					if(temp == 0) break;
-				} while (ran_num == kvm_sys_state.wifi_ap_pass[(temp-1)*2]);
-				kvm_sys_state.wifi_ap_pass[temp*2] = ran_num;
-				kvm_sys_state.wifi_ap_pass[temp*2+1] = ran_num;
+			if (!ap_key_generate(kvm_sys_state.wifi_ap_pass)) {
+				printf("[kvms]no random bytes for the Wi-Fi AP key: %s\n", strerror(errno));
+				break;
 			}
-			kvm_sys_state.wifi_ap_pass[8] = '\0';
-
-			sprintf(cmd, "echo %s > /kvmapp/kvm/ap.pass", kvm_sys_state.wifi_ap_pass);
-			system("echo NanoKVM > /kvmapp/kvm/ap.ssid");
-			system(cmd);
+			snprintf(pass_line, sizeof(pass_line), "%s\n", kvm_sys_state.wifi_ap_pass);
+			if (!ap_write_file("/kvmapp/kvm/ap.ssid", "NanoKVM\n") ||
+			    !ap_write_file("/kvmapp/kvm/ap.pass", pass_line)) {
+				printf("[kvms]could not write the Wi-Fi AP settings: %s\n", strerror(errno));
+				break;
+			}
 			system("/etc/init.d/S30wifi ap");
 
 			kvm_sys_state.wifi_config_process = 1;

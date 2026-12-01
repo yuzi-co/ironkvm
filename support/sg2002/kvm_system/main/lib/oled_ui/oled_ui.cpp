@@ -946,14 +946,14 @@ void show_wifi_config_ip(void)
 	OLED_Clear();
 	get_ip_addr(WiFi_IP);
 	OLED_ShowString(1, 0, "Config URL", 8);
-	OLED_ShowString_AlignRight(63, 1, "----------------", 4);
-	// OLED_ShowString_AlignRight(63, 2, (char*)kvm_sys_state.wifi_addr, 4);
+	// The URL takes three rows: the address, the page, and the key in the
+	// larger font, since "WIFI?P=" and a ten-character key are 68 pixels in
+	// the small one and the panel is 64.
 	static char wifi_addr_with_path[30];
-	static char wifi_addr_with_key[30];
-	sprintf(wifi_addr_with_path, "%s/#/", kvm_sys_state.wifi_addr);
-	sprintf(wifi_addr_with_key, "WIFI?P=%s", kvm_sys_state.wifi_ap_pass);
-	OLED_ShowString_AlignRight(63, 2, wifi_addr_with_path, 4);
-	OLED_ShowString_AlignRight(63, 3, wifi_addr_with_key, 4);
+	snprintf(wifi_addr_with_path, sizeof(wifi_addr_with_path), "%s/#/", kvm_sys_state.wifi_addr);
+	OLED_ShowString_AlignRight(63, 1, wifi_addr_with_path, 4);
+	OLED_ShowString_AlignRight(63, 2, (char *)"WIFI?P=", 4);
+	OLED_ShowString_AlignRight(63, 3, kvm_sys_state.wifi_ap_pass, 8);
 }
 
 void show_wifi_config_QR(void)

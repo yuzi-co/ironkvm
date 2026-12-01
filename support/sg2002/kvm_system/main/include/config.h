@@ -66,7 +66,7 @@ typedef struct {
 	int8_t key_thread_running = 0;
 	int8_t sys_thread_running = 0;
 	int8_t wifi_config_process = -1;	// 1:QR;2:Test;3:IP;
-	char wifi_ap_pass[9] = {0};
+	char wifi_ap_pass[11] = {0};	// AP_KEY_LEN characters and the NUL
     uint8_t oled_sleep_state = 0;	// 0:wakeup; 1:sleep;
 	int8_t reconvery_update = 0;	// 0:Undetected; 1:Needs Update; 2:Update finish; -1:not need to update
 	uint8_t ping_allow = 1;
