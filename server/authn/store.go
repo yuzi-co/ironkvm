@@ -168,6 +168,13 @@ func ValidatePassword(password string) error {
 	if length < 8 || length > 72 {
 		return errors.New("password must be between 8 and 72 bytes")
 	}
+	// The root password is set by writing the password and a newline to
+	// passwd(1), which reads one line: "abcd\nabcd" would pass the length
+	// check here and set root's password to "abcd". NUL ends a C string the
+	// same way.
+	if strings.ContainsAny(password, "\x00\r\n") {
+		return errors.New("password must not contain line breaks or NUL")
+	}
 	return nil
 }
 
