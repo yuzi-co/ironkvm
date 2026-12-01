@@ -44,9 +44,21 @@ type Accounts interface {
 // Limiter is the web login's brute-force limit. redfish.LoginLimiter is the
 // one the server runs with.
 type Limiter interface {
+	// Begin admits one password check, or refuses it when the pair is
+	// locked out or already has as many checks running as it has failures
+	// left.
+	Begin(ip, username string) (PasswordCheck, bool)
+	// Locked only looks.
 	Locked(ip, username string) bool
-	Failed(ip, username string)
-	Succeeded(ip, username string)
+}
+
+// PasswordCheck is one password check Begin admitted. It holds a place in
+// the failure budget until it ends, once: with Failed, with Succeeded, or
+// with Done, which the caller defers for every other way out.
+type PasswordCheck interface {
+	Failed()
+	Succeeded()
+	Done()
 }
 
 // PasswordStore keeps the password for plain VNC authentication.

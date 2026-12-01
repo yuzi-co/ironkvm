@@ -130,17 +130,32 @@ func (f *fakeLimiter) Locked(ip, username string) bool {
 	return f.locked[ip+" "+username]
 }
 
-func (f *fakeLimiter) Failed(ip, username string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.failed = append(f.failed, ip+" "+username)
+func (f *fakeLimiter) Begin(ip, username string) (PasswordCheck, bool) {
+	if f.Locked(ip, username) {
+		return nil, false
+	}
+	return fakeCheck{f: f, pair: ip + " " + username}, true
 }
 
-func (f *fakeLimiter) Succeeded(ip, username string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.succeeded = append(f.succeeded, ip+" "+username)
+// fakeCheck records how a check the fakeLimiter admitted ended.
+type fakeCheck struct {
+	f    *fakeLimiter
+	pair string
 }
+
+func (c fakeCheck) Failed() {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	c.f.failed = append(c.f.failed, c.pair)
+}
+
+func (c fakeCheck) Succeeded() {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	c.f.succeeded = append(c.f.succeeded, c.pair)
+}
+
+func (fakeCheck) Done() {}
 
 // countingAccounts counts the password checks that reach the store.
 type countingAccounts struct {

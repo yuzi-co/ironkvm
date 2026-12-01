@@ -36,7 +36,7 @@ func vncRouter(r *gin.Engine) {
 		NewInput: vnc.NewHIDInput,
 
 		Accounts: authn.DefaultStore,
-		Limiter:  redfish.LoginLimiter{},
+		Limiter:  vncLimiter{},
 		// The allowed networks setting covers VNC as it does the web UI.
 		ClientAllowed: allowlist.AllowedAddr,
 		// The web login waits as long after a wrong password.
@@ -69,4 +69,16 @@ func vncDesktopName() string {
 		return "IronKVM"
 	}
 	return name
+}
+
+// vncLimiter is the Redfish login limiter in the shape the VNC server takes:
+// the two packages each declare the check they are handed.
+type vncLimiter struct{ redfish.LoginLimiter }
+
+func (l vncLimiter) Begin(ip, username string) (vnc.PasswordCheck, bool) {
+	check, ok := l.LoginLimiter.Begin(ip, username)
+	if !ok {
+		return nil, false
+	}
+	return check, true
 }

@@ -103,19 +103,21 @@ func (s *session) vncAuth() (authResult, error) {
 	// have, so they share the address's limit with the web login but lock no
 	// account.
 	const limiterName = ":vnc"
-	if s.srv.deps.Limiter.Locked(s.ip, limiterName) {
+	check, ok := s.srv.deps.Limiter.Begin(s.ip, limiterName)
+	if !ok {
 		return authResult{}, errAuthFailed
 	}
+	defer check.Done()
 	expected, err := vncAuthResponse(password, challenge)
 	if err != nil {
 		return authResult{}, err
 	}
 	if subtle.ConstantTimeCompare(expected, response) != 1 {
-		s.srv.deps.Limiter.Failed(s.ip, limiterName)
+		check.Failed()
 		s.srv.sleep(s.srv.deps.FailureDelay)
 		return authResult{}, errAuthFailed
 	}
-	s.srv.deps.Limiter.Succeeded(s.ip, limiterName)
+	check.Succeeded()
 	return authResult{method: methodVNC}, nil
 }
 
@@ -190,9 +192,11 @@ func (s *session) vencrypt() (authResult, error) {
 // brute-force limit, and waits as long as the web login after a failure.
 func (s *session) checkPassword(username, password string) error {
 	deps := s.srv.deps
-	if deps.Limiter.Locked(s.ip, username) {
+	check, ok := deps.Limiter.Begin(s.ip, username)
+	if !ok {
 		return errAuthFailed
 	}
+	defer check.Done()
 
 	user, ok, err := deps.Accounts.Authenticate(username, password)
 	if err != nil {
@@ -200,17 +204,17 @@ func (s *session) checkPassword(username, password string) error {
 		return errors.New("authentication unavailable")
 	}
 	if !ok {
-		deps.Limiter.Failed(s.ip, username)
+		check.Failed()
 		s.srv.sleep(deps.FailureDelay)
 		return errAuthFailed
 	}
 
-	// Guesses sent at once all pass the first check before any of them has
-	// failed, as in the Redfish login.
+	// A lockout can still land while this check ran, put on the address by
+	// another login, as in the Redfish login.
 	if deps.Limiter.Locked(s.ip, username) {
 		return errAuthFailed
 	}
-	deps.Limiter.Succeeded(s.ip, username)
+	check.Succeeded()
 
 	// VNC carries the keyboard and mouse, which a view-only account must not
 	// have. Answered like a wrong password.

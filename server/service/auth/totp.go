@@ -85,11 +85,13 @@ func (s *Service) LoginTOTP(c *gin.Context) {
 	}
 
 	clientIP := GetClientIP(c)
-	if locked, code, msg := CheckLoginAttempt(clientIP); locked {
+	attempt, locked, code, msg := BeginLoginAttempt(clientIP)
+	if locked {
 		time.Sleep(3 * time.Second)
 		rsp.ErrRsp(c, code, msg)
 		return
 	}
+	defer attempt.Done()
 	if err := proto.ParseFormRequest(c, &req); err != nil {
 		time.Sleep(codeFailureDelay)
 		rsp.ErrRsp(c, -1, "invalid parameters")
@@ -124,7 +126,7 @@ func (s *Service) LoginTOTP(c *gin.Context) {
 	if !ok {
 		time.Sleep(codeFailureDelay)
 		userLocked := guard.fail(req.Challenge, user.Username)
-		addressLocked, code, msg := RecordLoginFailure(clientIP)
+		addressLocked, code, msg := attempt.Failed()
 		log.Warnf("wrong two-factor code for %s from %s", user.Username, clientIP)
 		switch {
 		case addressLocked:
@@ -139,7 +141,7 @@ func (s *Service) LoginTOTP(c *gin.Context) {
 
 	guard.drop(req.Challenge)
 	guard.succeed(user.Username)
-	ClearLoginAttempt(clientIP)
+	attempt.Succeeded()
 	token, err := middleware.IssueSession(c, user.Username, user.TokenVersion)
 	if err != nil {
 		rsp.ErrRsp(c, -3, "generate token failed")
@@ -348,11 +350,12 @@ func (s *Service) confirmPassword(c *gin.Context, req *proto.TOTPPasswordReq, rs
 		rsp.ErrRsp(c, -1, "invalid session")
 		return nil, false
 	}
-	clientIP := GetClientIP(c)
-	if locked, code, msg := CheckLoginAttempt(clientIP); locked {
+	attempt, locked, code, msg := BeginLoginAttempt(GetClientIP(c))
+	if locked {
 		rsp.ErrRsp(c, code, msg)
 		return nil, false
 	}
+	defer attempt.Done()
 	password, err := utils.DecodeDecrypt(req.Password)
 	if err == nil && password != "" {
 		var user *authn.User
@@ -366,7 +369,7 @@ func (s *Service) confirmPassword(c *gin.Context, req *proto.TOTPPasswordReq, rs
 		}
 	}
 	time.Sleep(codeFailureDelay)
-	if locked, code, msg := RecordLoginFailure(clientIP); locked {
+	if locked, code, msg := attempt.Failed(); locked {
 		rsp.ErrRsp(c, code, msg)
 		return nil, false
 	}

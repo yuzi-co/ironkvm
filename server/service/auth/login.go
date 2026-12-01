@@ -28,12 +28,13 @@ func (s *Service) Login(c *gin.Context) {
 		return
 	}
 
-	clientIP := GetClientIP(c)
-	if locked, code, msg := CheckLoginAttempt(clientIP); locked {
+	attempt, locked, code, msg := BeginLoginAttempt(GetClientIP(c))
+	if locked {
 		time.Sleep(3 * time.Second)
 		rsp.ErrRsp(c, code, msg)
 		return
 	}
+	defer attempt.Done()
 	if err := proto.ParseFormRequest(c, &req); err != nil {
 		time.Sleep(3 * time.Second)
 		rsp.ErrRsp(c, -1, "invalid parameters")
@@ -42,7 +43,7 @@ func (s *Service) Login(c *gin.Context) {
 	audit.SetActor(c, req.Username)
 	password, err := utils.DecodeDecrypt(req.Password)
 	if err != nil || password == "" {
-		s.loginFailed(c, clientIP, &rsp)
+		s.loginFailed(c, attempt, &rsp)
 		return
 	}
 	user, ok, err := authn.DefaultStore.Authenticate(req.Username, password)
@@ -53,7 +54,7 @@ func (s *Service) Login(c *gin.Context) {
 		return
 	}
 	if !ok {
-		s.loginFailed(c, clientIP, &rsp)
+		s.loginFailed(c, attempt, &rsp)
 		return
 	}
 	// The address's failed attempts are kept until the second step passes:
@@ -63,7 +64,7 @@ func (s *Service) Login(c *gin.Context) {
 		return
 	}
 
-	ClearLoginAttempt(clientIP)
+	attempt.Succeeded()
 	token, err := middleware.IssueSession(c, user.Username, user.TokenVersion)
 	if err != nil {
 		time.Sleep(time.Second)
@@ -75,9 +76,9 @@ func (s *Service) Login(c *gin.Context) {
 	log.Infof("user logged in: %s", user.Username)
 }
 
-func (s *Service) loginFailed(c *gin.Context, clientIP string, rsp *proto.Response) {
+func (s *Service) loginFailed(c *gin.Context, attempt *LoginAttempt, rsp *proto.Response) {
 	time.Sleep(2 * time.Second)
-	if locked, code, msg := RecordLoginFailure(clientIP); locked {
+	if locked, code, msg := attempt.Failed(); locked {
 		rsp.ErrRsp(c, code, msg)
 		return
 	}

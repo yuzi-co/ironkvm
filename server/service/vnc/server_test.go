@@ -94,12 +94,22 @@ type fakeLimiter struct {
 }
 
 func (l *fakeLimiter) Locked(string, string) bool { return false }
-func (l *fakeLimiter) Failed(ip, username string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.failures = append(l.failures, ip+"/"+username)
+func (l *fakeLimiter) Begin(ip, username string) (PasswordCheck, bool) {
+	return fakeCheck{l: l, pair: ip + "/" + username}, true
 }
-func (l *fakeLimiter) Succeeded(string, string) {}
+
+type fakeCheck struct {
+	l    *fakeLimiter
+	pair string
+}
+
+func (c fakeCheck) Failed() {
+	c.l.mu.Lock()
+	defer c.l.mu.Unlock()
+	c.l.failures = append(c.l.failures, c.pair)
+}
+func (fakeCheck) Succeeded() {}
+func (fakeCheck) Done()      {}
 func (l *fakeLimiter) count() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()

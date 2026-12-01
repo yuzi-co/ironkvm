@@ -120,10 +120,19 @@ func (s *Service) checkPassword(c *gin.Context, username, password string) (*aut
 	}
 
 	// Credentials that passed within the last minute, for the account as it
-	// is now, skip the bcrypt.
+	// is now, skip the bcrypt. They skip the count of checks in flight too,
+	// so a client sending many requests at once with the right password is
+	// not refused for it.
 	if user, err := s.deps.Accounts.Get(username); err == nil && user.Enabled && user.Role != authn.RoleViewer && s.credentials.has(user, password) {
 		return user, true
 	}
+
+	check, ok := s.deps.Limiter.Begin(ip, username)
+	if !ok {
+		unauthorized(c)
+		return nil, false
+	}
+	defer check.Done()
 
 	user, ok, err := s.deps.Accounts.Authenticate(username, password)
 	if err != nil {
@@ -132,15 +141,16 @@ func (s *Service) checkPassword(c *gin.Context, username, password string) (*aut
 		return nil, false
 	}
 	if !ok {
-		s.deps.Limiter.Failed(ip, username)
+		check.Failed()
 		time.Sleep(s.deps.FailureDelay)
 		unauthorized(c)
 		return nil, false
 	}
 
-	// Guesses sent at once all pass the check above before any of them has
-	// failed. A right one that lands after the others locked the account is
-	// refused, as it would have been had it come a moment later.
+	// Begin counts the checks in flight, so guesses sent at once cannot all
+	// pass it. A lockout can still land while this check ran, put on the
+	// address by the web login: a right password is refused then, as it
+	// would have been had it come a moment later.
 	if s.deps.Limiter.Locked(ip, username) {
 		unauthorized(c)
 		return nil, false
@@ -153,7 +163,7 @@ func (s *Service) checkPassword(c *gin.Context, username, password string) (*aut
 		return nil, false
 	}
 
-	s.deps.Limiter.Succeeded(ip, username)
+	check.Succeeded()
 	s.credentials.remember(user, password)
 	return user, true
 }
@@ -196,6 +206,20 @@ func (LoginLimiter) Locked(ip, username string) bool {
 	return locked
 }
 
+func (l LoginLimiter) Begin(ip, username string) (PasswordCheck, bool) {
+	if locked, _, _ := auth.CheckLoginAttempt(ip); locked {
+		return nil, false
+	}
+	attempt, locked, _, _ := auth.BeginLoginAttempt(limiterKey(ip, username))
+	if locked {
+		return nil, false
+	}
+	return loginCheck{attempt}, true
+}
+
+// Failed and Succeeded record an outcome without a check admitted by Begin.
+// IPMI uses them: its check spans the RAKP messages, and RAKP2 hands out a
+// hash of the password that can be guessed at offline whatever the limit.
 func (LoginLimiter) Failed(ip, username string) {
 	auth.RecordLoginFailure(limiterKey(ip, username))
 }
@@ -203,3 +227,10 @@ func (LoginLimiter) Failed(ip, username string) {
 func (LoginLimiter) Succeeded(ip, username string) {
 	auth.ClearLoginAttempt(limiterKey(ip, username))
 }
+
+// loginCheck is a PasswordCheck on the web login's table.
+type loginCheck struct{ attempt *auth.LoginAttempt }
+
+func (c loginCheck) Failed()    { c.attempt.Failed() }
+func (c loginCheck) Succeeded() { c.attempt.Succeeded() }
+func (c loginCheck) Done()      { c.attempt.Done() }

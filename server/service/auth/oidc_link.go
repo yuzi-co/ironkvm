@@ -293,12 +293,13 @@ func (s *Service) ConfirmOIDCLink(c *gin.Context) {
 	var rsp proto.Response
 	var req oidcLinkReq
 
-	clientIP := GetClientIP(c)
-	if locked, code, msg := CheckLoginAttempt(clientIP); locked {
+	attempt, locked, code, msg := BeginLoginAttempt(GetClientIP(c))
+	if locked {
 		time.Sleep(oidcFailureDelay)
 		rsp.ErrRsp(c, code, msg)
 		return
 	}
+	defer attempt.Done()
 	if err := c.ShouldBindJSON(&req); err != nil {
 		rsp.ErrRsp(c, -1, "invalid parameters")
 		return
@@ -332,7 +333,7 @@ func (s *Service) ConfirmOIDCLink(c *gin.Context) {
 		}
 	}
 	if !passwordOK {
-		s.linkFailed(c, token, clientIP, &rsp, "invalid password")
+		s.linkFailed(c, token, attempt, &rsp, "invalid password")
 		return
 	}
 	if user.TOTPEnabled() {
@@ -351,7 +352,7 @@ func (s *Service) ConfirmOIDCLink(c *gin.Context) {
 			if guard.fail("", user.Username) {
 				dropLink(token)
 			}
-			s.linkFailed(c, token, clientIP, &rsp, "invalid code")
+			s.linkFailed(c, token, attempt, &rsp, "invalid code")
 			return
 		}
 		guard.succeed(user.Username)
@@ -369,7 +370,7 @@ func (s *Service) ConfirmOIDCLink(c *gin.Context) {
 		rsp.ErrRsp(c, -3, "could not link the account")
 		return
 	}
-	ClearLoginAttempt(clientIP)
+	attempt.Succeeded()
 	forgetPendingSignIns(link.issuer, link.subject)
 	auditOIDCLink(c, user.Username, "linked to "+link.issuer+", confirmed with the account password")
 
@@ -392,10 +393,10 @@ func (s *Service) ConfirmOIDCLink(c *gin.Context) {
 
 // linkFailed answers a wrong password or code: slowly, counted against the
 // pending link and the address.
-func (s *Service) linkFailed(c *gin.Context, token, clientIP string, rsp *proto.Response, msg string) {
+func (s *Service) linkFailed(c *gin.Context, token string, attempt *LoginAttempt, rsp *proto.Response, msg string) {
 	time.Sleep(oidcFailureDelay)
 	failLink(token)
-	if locked, code, lockMsg := RecordLoginFailure(clientIP); locked {
+	if locked, code, lockMsg := attempt.Failed(); locked {
 		rsp.ErrRsp(c, code, lockMsg)
 		return
 	}

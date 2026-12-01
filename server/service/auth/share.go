@@ -92,12 +92,13 @@ func (s *Service) RedeemShareLink(c *gin.Context) {
 		return
 	}
 
-	clientIP := GetClientIP(c)
-	if locked, code, msg := CheckLoginAttempt(clientIP); locked {
+	attempt, locked, code, msg := BeginLoginAttempt(GetClientIP(c))
+	if locked {
 		time.Sleep(3 * time.Second)
 		rsp.ErrRsp(c, code, msg)
 		return
 	}
+	defer attempt.Done()
 	if err := proto.ParseFormRequest(c, &req); err != nil {
 		time.Sleep(3 * time.Second)
 		rsp.ErrRsp(c, -1, "invalid parameters")
@@ -105,7 +106,7 @@ func (s *Service) RedeemShareLink(c *gin.Context) {
 	}
 	link, ok := authn.DefaultShares.Redeem(req.Token)
 	if !ok {
-		s.loginFailed(c, clientIP, &rsp)
+		s.loginFailed(c, attempt, &rsp)
 		return
 	}
 	token, err := middleware.GenerateShareJWT(link.ID, link.ExpiresAt)

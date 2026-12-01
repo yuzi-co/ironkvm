@@ -193,25 +193,45 @@ func TestLoginLimiterUsesTheLoginsBruteForceLimit(t *testing.T) {
 	})
 
 	var limiter LoginLimiter
-	limiter.Failed(ip, "admin")
+	fail := func(username string) {
+		t.Helper()
+		check, ok := limiter.Begin(ip, username)
+		if !ok {
+			t.Fatalf("%s refused before the check", username)
+		}
+		check.Failed()
+	}
+	succeed := func(username string) {
+		t.Helper()
+		check, ok := limiter.Begin(ip, username)
+		if !ok {
+			t.Fatalf("%s refused before the check", username)
+		}
+		check.Succeeded()
+	}
+
+	fail("admin")
 	if limiter.Locked(ip, "admin") {
 		t.Fatal("locked after one failure")
 	}
 
 	// A success for another account on the same address must not wipe the
 	// count, or one valid account would buy unlimited guesses at another.
-	limiter.Succeeded(ip, "alice")
-	limiter.Failed(ip, "admin")
+	succeed("alice")
+	fail("admin")
 	if !limiter.Locked(ip, "admin") {
 		t.Fatal("not locked after the second failure")
+	}
+	if _, ok := limiter.Begin(ip, "admin"); ok {
+		t.Fatal("a locked account was admitted")
 	}
 	if limiter.Locked(ip, "alice") {
 		t.Fatal("another account on the address is locked too")
 	}
 
-	limiter.Succeeded(ip, "admin")
+	auth.ClearLoginAttempt(limiterKey(ip, "admin"))
 	if limiter.Locked(ip, "admin") {
-		t.Fatal("still locked after a success cleared the record")
+		t.Fatal("still locked after the record was cleared")
 	}
 
 	auth.RecordLoginFailure(ip)
