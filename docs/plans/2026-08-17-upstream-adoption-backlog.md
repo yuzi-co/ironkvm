@@ -2332,3 +2332,100 @@ in the package. Upstream stream commits are never merged as text. Each one is re
 behaviours, and each behaviour is either mapped to the place this fork's code already does it, with
 the mapping recorded in the merge commit, or ported into this fork's types with a test. The board is
 needed only when a port changes behaviour that the tests cannot reach.
+
+## Status, 2026-12-01: upstream `dbb33008` and the fork review from ironkvm-dist#193
+
+`upstream/main` moved from `d0ff328d` to `dbb33008`: 16 commits, none merged here. The 2026-11-15
+triage took the first batch as ironkvm-dist#185 (#987, done), #158 (#957, open), #189 (done) and
+#190 (#937). This pass decides every commit by content, and reads the diffs of the forks that
+ironkvm-dist#193 listed. Nothing in it was run on the board. Line numbers are on `fork/integration`
+at `a40ceb3f`.
+
+### Upstream commits
+
+| Commit | What | State here |
+| --- | --- | --- |
+| `5572e1de` | #957, browse a medium, exchange files | Port in progress, ironkvm-dist#158. |
+| `509a22f6` | #958, multiuser permissions | Not taken, ironkvm-dist#101. The admin, user and viewer roles cover it (#123). |
+| `02242c19`, `d8553cf4` | 2.5.2 to 2.5.4 changelogs | Nothing to take. |
+| `4b54fc47` | Sophgo SDK for H.264 and MJPEG | Not merged, by the stream policy. Its behaviours (backpressure, following the input size) map to `server/common/native_capture.go` and ironkvm-dist#191. Upstream regressed 720p with it (#988, #995). |
+| `44c420e2` | Black screen after an upgrade | Atomic install taken in ironkvm-dist#188. The flock and the orphan VENC/VPSS recovery were left out. |
+| `abb83f34` | #987, changes survive a power cut | Taken, ironkvm-dist#185. |
+| `9e977514` | Keep the factory OLED picture during testing | Skip. Sipeed's factory flow. |
+| `4f6f13d0` | Button style on the users page | Skip. Depends on #958. |
+| `80ab5af4`, `df4a8d81` | Kernel-reported Lontium timings, Alpha-compatible `lontium_hdmi.ko` | Skip. Prebuilt vendor 5.10 binaries, slot A only. If Alpha is ever supported on mainline, prefer LT6911C when both addresses answer and allow 100 ms for the timing. |
+| `78271021` | Ethernet MACs, Beta/PCIe detection | Detection and the wlan0 skip already here (`S15kvmhwd`, `S30wifi:31-40`). MAC part with `8671dde2`. |
+| `8671dde2` | MACs from the factory eFuse record | Adapt, both slots or neither: ironkvm-dist#218. Upstream reads the vendor sysfs shadow, not `/dev/mem`; our nvmem driver exposes the same words. |
+| `f5c587a6` | Open only the detected board's OLED bus | Already here, `76c1e5a1` (`oled_bus()` in `oled_ctrl.cpp`). The old reason "kvm_system is Sipeed's binary" no longer holds: slot B builds it from source. |
+| `dbb33008` | #999, chip UID as the USB serial | Already here, `S03usbdev:1153-1162` and `efuse_uid()`. |
+
+Open upstream pull requests and issues since 2026-11-15:
+
+- #997, iOS login zoom and dialog overflow on phones: noted on ironkvm-dist#159.
+- #1000, JIS paste layout: already here (`server/service/hid/gen_layouts.go:91,116`).
+- #998, terminal disconnect detection: watch until merged, 2,400 lines. #992, terminal session list
+  and reattach: idea only, our `server/service/vm/terminal.go` drops the pty with the socket.
+- #990, #988, #995, 720p capture dead on 2.5.4: the second bug is in `lt6911_get_csi_res`
+  (`support/sg2002/additional/kvm/src/kvm_vision.cpp:1238`), the slot A path, so not fixed here.
+  Still to check: that `libkvm-v4l2` reopens capture after 1080p, an unsupported mode, then 1080p.
+- #993, `CONFIG_BRIDGE`: off on purpose (routed veth for LXC). #994, A/B root slots: already here.
+- #960 (IDR on PLI) and #965 (SIGTERM first): already here, `webrtc/client.go:451` and
+  `S95nanokvm:87-94`. #961 (start kvm_system 3 s later): skip.
+
+`sipeed/LicheeRV-Nano-Build` since 2026-10-01: `dbbad193` syncs the FSBL to sg200x-dev `5a80c12`
+(24 commits of DDR, clock, storage and boot image changes). It matters only if this fork rebuilds
+`fip.bin` (ironkvm-dist#82). `a4d86224`, a touchscreen fix, does not apply.
+
+### Forks
+
+`woffko/Hardened_NanoKVM` (GPL-3.0, 747 commits ahead, last 2026-11-13) rewrote the server in Rust,
+so its server changes are ideas to re-express in Go. Its native code, init scripts and web changes
+can be ported. Its diffs showed five problems in this tree, each filed:
+
+| Finding | Source | Issue |
+| --- | --- | --- |
+| Wi-Fi AP key from `srand(time)`, 7,290 values, also the key for `/api/network/wifi` | `b6dba8cc` | ironkvm-dist#211 |
+| Login lockout off by default, check and count not atomic, per IPv6 address, untracked past 3,000 sources | `27cc4fd2`, `c80a3f20`, kaindlnetwork `fix/login-parallel` | ironkvm-dist#212 |
+| PicoClaw chat renders Markdown images | `605e7b80` | ironkvm-dist#213 |
+| No `frame-ancestors` or `X-Frame-Options` | `37ba07c7`, `072c1968`, kaindlnetwork `fix/security-headers` | ironkvm-dist#214 |
+| A newline in a new password reaches `passwd root` | `f39fe857` | ironkvm-dist#215 |
+
+Smaller items, one checklist in ironkvm-dist#216: C++ exceptions crossing into Go from
+`kvm_vision.cpp` (`a5ba29f2`), ISO download redirects to any address (`ec95f0df`), unchecked
+`/boot/usb.vid` and `usb.pid` (`25866e85`), Host copied into the HTTPS redirect (`28847417`),
+invalid keyboard usages for browser and media keys (`a8e51367`), local-account hardening
+(`4f541063`, `569ffec5`, `f5b992b3`), an Origin check that ignores the port, the inert autostart API,
+and later the LT6911 I2C bus lock (`b1795d09`, `57e469d3`).
+
+Already here from woffko's list: CSRF and WebSocket origin (`server/middleware/origin.go:27` plus
+SameSite=Strict), one H.264 source with keyframes on join and lag
+(`server/service/stream/h264_source.go`, `keyframe_policy.go`), HID socket retry (fixed 3 s, no
+backoff), closing sockets when a session is revoked. Skipped: `7683487a` (fixes a bug woffko
+introduced; if `maix_image.cpp:291` ever gets size bounds, keep the fractional bytes per pixel),
+the udhcpc6 hook, the USB network firewall, and about 600 update, restore and PicoClaw broker
+commits that do not map onto this design. Not read: the sshd limits (`e25c47a6`).
+
+Other forks:
+
+- `ennorg/NanoKVM`: the ICE candidate queue is already here (ironkvm-dist#155); their timeout is
+  30 s against our 10 s. The keyboard padding (`56fd9ce0`) is noted on ironkvm-dist#159. Pinch
+  zoom and press-and-hold pan are skipped, because `viewport.tsx` pans with a separate handle.
+- `possiblyneal/NanoKVM` is gone; the work lives on as `possiblyneal/NanoKVM-OS`. IDR on PLI and
+  SIGTERM first are already here; the boot trims are skipped.
+- `vim4-kvm/NanoKVM` (another SoC): high-refresh EDID presets and on-demand keyframes are already
+  here. A host eject sticks across server restarts, not checked across a reboot. The PTS capture
+  pacer is a GStreamer element, an idea for ironkvm-dist#91 at most.
+- `pi-bmc/nanokvm-app` `build/drop-upx` and `feat/oled-display`, `mrjeeves/NanoKVM` since
+  2026-10-15, `halsius` `swede`, `arkady-emelyanov` `fix/eth-gateway-watchdog`: nothing new
+  (no upx here, `S31ethwatch`, Swedish and JIS layouts in `hid/layout.go`).
+- `akarineren` `fix/lt6911-input-size` and `megamen32` `fix/lt6911uxc-capture-988`: slot A library
+  fixes, not taken.
+
+Forks first seen in this pass: `kaindlnetwork` (above), `akkijp` (own Buildroot 2025.02 image),
+`nzions` (own SD image, libkvm without MaixCDK or the closed ISP blobs, a reference for
+ironkvm-dist#37), `carrburetor` (weekly jiggler schedule), `unuunn`, `Zektopic`, `hnktn`. Other
+projects: `onekvm/fsbl-sg200x` (standalone FSBL) and `johnrichardrinehart/nixos-nanokvm` (mainline
+7.3, FSBL from source, watchdog armed in the bootloader) are references for the slot B boot chain.
+
+Kernel work found in the same pass (a dwc2 FIFO reinit fix to pick, and a 7.5 rebase that would
+switch descriptor DMA off) is in ironkvm-dist#217.
