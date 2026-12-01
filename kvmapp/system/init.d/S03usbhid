@@ -141,7 +141,7 @@ usb_identity_read() {
     usb_serial=
 
     # The older one-value files take the same check: written on Windows,
-    # "0x1234" became ID 0.
+    # "0x1234\r" became ID 0.
     if [ -e /boot/usb.vid ]; then
         _idv=$(usb_identity_legacy /boot/usb.vid)
         if usb_identity_id "$_idv"; then usb_vid=$_idv; else echo "usb: /boot/usb.vid: bad vid '$_idv'"; fi
@@ -180,7 +180,7 @@ usb_identity_field() {
 # usb_identity_legacy prints the first line of /boot/usb.vid or usb.pid
 # without a CR or blanks, with 0x in front of four bare hex digits.
 usb_identity_legacy() {
-    _l=$(head -n 1 "$1" | tr -d ' 	')
+    _l=$(head -n 1 "$1" | tr -d '\r \t')
     case "$_l" in
         [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) _l=0x$_l ;;
     esac
