@@ -35,13 +35,22 @@ func ListenAndServeLoopbackHTTPRedirect(
 			return
 		}
 
-		http.Redirect(w, req, "https://"+redirectHost(req.Host, httpsPort)+req.URL.RequestURI(), http.StatusTemporaryRedirect)
+		host, ok := redirectHost(req.Host, httpsPort)
+		if !ok {
+			http.Error(w, "bad host", http.StatusBadRequest)
+			return
+		}
+		http.Redirect(w, req, "https://"+host+req.URL.RequestURI(), http.StatusTemporaryRedirect)
 	})
 
 	return utils.NewServer(httpAddr, handleFunc).ListenAndServe()
 }
 
-func redirectHost(requestHost string, httpsPort string) string {
+// redirectHost is the host of the https URL a plain http request is sent to.
+// The Host header comes from the client, so it must be a plain host name or IP
+// address: one with "/", "@" or the like would turn the redirect into one to
+// another site. ok is false for such a header.
+func redirectHost(requestHost string, httpsPort string) (string, bool) {
 	host := requestHost
 	if h, _, err := net.SplitHostPort(requestHost); err == nil {
 		host = h
@@ -49,15 +58,39 @@ func redirectHost(requestHost string, httpsPort string) string {
 		host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
 	}
 
+	if !validRedirectHost(host) {
+		return "", false
+	}
+
 	if httpsPort != "443" {
-		return net.JoinHostPort(host, httpsPort)
+		return net.JoinHostPort(host, httpsPort), true
 	}
 
-	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") && !strings.HasSuffix(host, "]") {
-		return "[" + host + "]"
+	if strings.Contains(host, ":") {
+		return "[" + host + "]", true
 	}
 
-	return host
+	return host, true
+}
+
+// validRedirectHost accepts an IP address or a DNS name of letters, digits,
+// "-", "_" and ".".
+func validRedirectHost(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	for _, c := range host {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '-', c == '_', c == '.':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func allowByLoopbackInternalToken(req *http.Request) bool {
