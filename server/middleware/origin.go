@@ -30,6 +30,12 @@ import (
 // well, 80 or 443: a reverse proxy may speak http to the device for a page
 // the browser loaded over https, and with HTTPS on, plain http on the device
 // only redirects, so the UI is never served from both.
+//
+// A reverse proxy that listens on another port, or passes on the Host without
+// its port, would fail that test, so the host a proxy names in
+// X-Forwarded-Host counts as well. A page cannot forge that header: a browser
+// sends no custom header on a websocket handshake, and on a cross-site fetch
+// only after a preflight the device never grants.
 func SameOrigin(r *http.Request) bool {
 	if r == nil {
 		return false
@@ -45,11 +51,38 @@ func SameOrigin(r *http.Request) bool {
 		return false
 	}
 
-	if !strings.EqualFold(u.Hostname(), hostname(r.Host)) {
-		return false
+	if originMatchesHost(u, r.Host) {
+		return true
 	}
 
-	return samePort(originPort(u), hostPort(r.Host))
+	forwarded := forwardedHost(r)
+	return forwarded != "" && originMatchesHost(u, forwarded)
+}
+
+// originMatchesHost reports whether origin u names the host and port of a
+// Host header.
+func originMatchesHost(u *url.URL, host string) bool {
+	if !strings.EqualFold(u.Hostname(), hostname(host)) {
+		return false
+	}
+	return samePort(originPort(u), hostPort(host))
+}
+
+// forwardedHost is the host the client asked a reverse proxy for: the first
+// entry of X-Forwarded-Host, with X-Forwarded-Port added when the entry names
+// no port and the header gives one. It is "" without X-Forwarded-Host.
+func forwardedHost(r *http.Request) string {
+	host, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
+	host = strings.TrimSpace(host)
+	if host == "" || hostPort(host) != "" {
+		return host
+	}
+	port, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Port"), ",")
+	port = strings.TrimSpace(port)
+	if port == "" {
+		return host
+	}
+	return net.JoinHostPort(strings.Trim(host, "[]"), port)
 }
 
 // originPort is the port of an origin, the default of its scheme when it

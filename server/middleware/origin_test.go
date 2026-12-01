@@ -103,3 +103,39 @@ func TestSameOriginAllowsDefaultPortOrigins(t *testing.T) {
 		}
 	}
 }
+
+func requestViaProxy(host, origin, fwdHost, fwdPort string) *http.Request {
+	r := requestWithOrigin(host, origin)
+	if fwdHost != "" {
+		r.Header.Set("X-Forwarded-Host", fwdHost)
+	}
+	if fwdPort != "" {
+		r.Header.Set("X-Forwarded-Port", fwdPort)
+	}
+	return r
+}
+
+func TestSameOriginAllowsProxyOnOtherPort(t *testing.T) {
+	// A proxy on 8443 that passes on Host without its port.
+	if !SameOrigin(requestViaProxy("kvm.example", "https://kvm.example:8443", "kvm.example:8443", "")) {
+		t.Fatal("origin matching X-Forwarded-Host must be allowed")
+	}
+	if !SameOrigin(requestViaProxy("kvm.example", "https://kvm.example:8443", "kvm.example", "8443")) {
+		t.Fatal("origin matching X-Forwarded-Host and X-Forwarded-Port must be allowed")
+	}
+}
+
+func TestSameOriginAllowsProxyRewritingHost(t *testing.T) {
+	if !SameOrigin(requestViaProxy("10.0.0.5", "https://kvm.example", "kvm.example, other", "")) {
+		t.Fatal("origin matching the first X-Forwarded-Host must be allowed")
+	}
+}
+
+func TestSameOriginRejectsOriginMatchingNeitherHost(t *testing.T) {
+	if SameOrigin(requestViaProxy("kvm.example", "https://kvm.example:9000", "kvm.example:8443", "")) {
+		t.Fatal("origin on a port neither host names must be rejected")
+	}
+	if SameOrigin(requestViaProxy("kvm.example", "https://evil.example", "kvm.example", "")) {
+		t.Fatal("foreign origin must be rejected behind a proxy")
+	}
+}
