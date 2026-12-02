@@ -95,9 +95,9 @@ start() {
             break
         done < /boot/eth.nodhcp
 
-        ip a show dev "$IF" | grep inet > /dev/null || {
+        ip -4 a show dev "$IF" | grep inet > /dev/null || {
             udhcpc -i "$IF" -t 3 -T 1 -A 5 -O 121 -B -b ${DHCP_HOSTNAME:+-x "hostname:$DHCP_HOSTNAME"} -p "/run/udhcpc.$IF.pid" &>/dev/null
-            ip a show dev "$IF" | grep inet > /dev/null
+            ip -4 a show dev "$IF" | grep inet > /dev/null
         } || {
             inet=$RESERVE_INET
             addr=${inet%/*}
