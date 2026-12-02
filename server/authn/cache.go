@@ -3,6 +3,7 @@ package authn
 import (
 	"io"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -40,6 +41,57 @@ func (a fileStamp) equal(b fileStamp) bool {
 func (a fileStamp) settled(now time.Time) bool {
 	age := now.Sub(a.modTime)
 	return age >= settleTime || age <= -settleTime
+}
+
+// CachedFile keeps one small file parsed for as long as its identity stays the
+// same, by the rules the account store follows: an unchanged file costs a stat,
+// and one written in the last few seconds is read every time. The zero value is
+// ready to use.
+type CachedFile[T any] struct {
+	mutex sync.Mutex
+	path  string
+	stamp fileStamp
+	value T
+	held  bool
+}
+
+// Load returns what parse makes of the file at path. Callers share the value
+// and must not change it. A file that is missing or does not parse is the
+// error, and is never remembered.
+func (c *CachedFile[T]) Load(path string, parse func([]byte) (T, error)) (T, error) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+
+	var none T
+	info, err := os.Stat(path)
+	if err == nil && c.held && c.path == path && c.stamp.equal(stampOf(info)) {
+		return c.value, nil
+	}
+	c.held, c.value = false, none
+	if err != nil {
+		return none, err
+	}
+	data, info, err := readAccountFile(path)
+	if err != nil {
+		return none, err
+	}
+	value, err := parse(data)
+	if err != nil {
+		return none, err
+	}
+	if stamp := stampOf(info); stamp.settled(time.Now()) {
+		c.path, c.stamp, c.value, c.held = path, stamp, value, true
+	}
+	return value, nil
+}
+
+// Forget drops the kept value. A writer calls it, so that the next Load does
+// not depend on the new file's identity differing from the old one's.
+func (c *CachedFile[T]) Forget() {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	var none T
+	c.held, c.value = false, none
 }
 
 // readAccountFile reads the file and stats the same open file, so the stamp

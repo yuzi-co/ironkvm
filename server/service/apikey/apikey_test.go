@@ -3,8 +3,11 @@ package apikey
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // owner is the account the tests issue keys to.
@@ -331,5 +334,82 @@ func TestUnknownScopeIsRefused(t *testing.T) {
 
 	if _, _, err := CreateWithScope("x", owner, Scope("hid")); err == nil {
 		t.Fatal("an unknown scope should be refused")
+	}
+}
+
+func TestConcurrentChangesLoseNothing(t *testing.T) {
+	withTempKeyStore(t)
+	_, doomed, err := Create("doomed", owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const creators = 16
+	var wg sync.WaitGroup
+	for i := range creators {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, _, err := Create("key "+strconv.Itoa(i), owner); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		if err := RevokeAny(doomed.ID); err != nil {
+			t.Error(err)
+		}
+	}()
+	wg.Wait()
+
+	keys, err := ListAll()
+	if err != nil || len(keys) != creators {
+		t.Fatalf("%d keys, %v; want %d", len(keys), err, creators)
+	}
+	if Exists(doomed.ID) {
+		t.Fatal("the revoke was undone")
+	}
+}
+
+// A key file that has not changed for a while is kept parsed; a revoke through
+// the server and one made by hand are both seen on the next check.
+func TestARevokeIsSeenAtOnceWhenTheFileIsCached(t *testing.T) {
+	path := withTempKeyStore(t)
+	age := func() {
+		old := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	secret, key, err := Create("one", owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	age()
+	if _, ok := Verify(secret); !ok {
+		t.Fatal("refused a good key")
+	}
+	if err := RevokeAny(key.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Verify(secret); ok {
+		t.Fatal("accepted a revoked key")
+	}
+
+	secret, _, err = Create("two", owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	age()
+	if _, ok := Verify(secret); !ok {
+		t.Fatal("refused a good key")
+	}
+	if err := os.WriteFile(path, []byte("[]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Verify(secret); ok {
+		t.Fatal("accepted a key that was edited out of the file")
 	}
 }

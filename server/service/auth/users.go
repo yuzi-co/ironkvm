@@ -6,6 +6,7 @@ import (
 	"NanoKVM-Server/authn"
 	"NanoKVM-Server/middleware"
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/service/apikey"
 	"NanoKVM-Server/utils"
 
 	"github.com/gin-gonic/gin"
@@ -58,6 +59,10 @@ func (s *Service) CreateUser(c *gin.Context) {
 	var grants []authn.Grant
 	if req.Grants != nil {
 		grants = toGrants(*req.Grants)
+	}
+	if err = forgetKeysOfMissing(req.Username); err != nil {
+		rsp.ErrRsp(c, -3, "failed to remove the API keys of an earlier account of that name")
+		return
 	}
 	if err = authn.DefaultStore.CreateWithGrants(req.Username, password, authn.Role(req.Role), grants); err != nil {
 		rsp.ErrRsp(c, -3, err.Error())
@@ -126,8 +131,24 @@ func (s *Service) DeleteUser(c *gin.Context) {
 		return
 	}
 	middleware.RevokeUserSessions(username)
+	// The keys stopped working with the account. A failure here is not the
+	// request's: the account is gone, and creating it again removes them.
+	if err := apikey.RevokeUser(username); err != nil {
+		log.Errorf("remove the API keys of %s: %s", username, err)
+	}
 	rsp.OkRsp(c)
 	log.Infof("user deleted: %s", username)
+}
+
+// forgetKeysOfMissing removes the API keys left by an earlier account of this
+// name, which the new account would otherwise take over: one deleted by a
+// server that kept them, or from a shell. An account that exists keeps its
+// keys.
+func forgetKeysOfMissing(username string) error {
+	if _, err := authn.DefaultStore.Get(username); !errors.Is(err, authn.ErrUserNotFound) {
+		return err
+	}
+	return apikey.RevokeUser(username)
 }
 
 func (s *Service) ChangeUserPassword(c *gin.Context) {

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"NanoKVM-Server/authn"
 	"NanoKVM-Server/utils/atomicfile"
 )
 
@@ -27,6 +28,9 @@ var (
 type Config struct {
 	APIKey string `json:"apiKey"`
 }
+
+// cached is the config, which every MCP request asks for.
+var cached authn.CachedFile[Config]
 
 func loadConfig() (Config, error) {
 	configMu.Lock()
@@ -56,19 +60,17 @@ func updateConfig(update func(Config) (Config, error)) (Config, error) {
 }
 
 func loadConfigFromPath(path string) (Config, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return Config{}, nil
+	cfg, err := cached.Load(path, func(data []byte) (Config, error) {
+		var cfg Config
+		if err := json.Unmarshal(data, &cfg); err != nil {
+			return Config{}, fmt.Errorf("decode MCP config: %w", err)
 		}
-		return Config{}, err
+		return cfg, nil
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return Config{}, nil
 	}
-
-	var cfg Config
-	if err := json.Unmarshal(data, &cfg); err != nil {
-		return Config{}, fmt.Errorf("decode MCP config: %w", err)
-	}
-	return cfg, nil
+	return cfg, err
 }
 
 func saveConfigToPath(path string, cfg Config) error {

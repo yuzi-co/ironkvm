@@ -12,11 +12,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
 
 	"NanoKVM-Server/authn"
+	"NanoKVM-Server/utils/atomicfile"
 )
 
 // File is a variable rather than a constant so tests can redirect it.
@@ -135,6 +137,9 @@ func CreateWithScope(name, username string, scope Scope) (string, *Key, error) {
 		Scope:     scope,
 	}
 
+	fileMu.Lock()
+	defer fileMu.Unlock()
+
 	keys, err := load()
 	if err != nil {
 		return "", nil, err
@@ -223,29 +228,38 @@ func ListAll() ([]Key, error) {
 // reports ErrNotFound rather than a refusal, so the call says nothing about
 // what identifiers exist.
 func Revoke(id, username string) error {
-	keys, err := load()
-	if err != nil {
-		return err
-	}
-
-	return remove(keys, func(key Key) bool {
+	return remove(func(key Key) bool {
 		return key.ID == id && key.Username == username
 	})
 }
 
 // RevokeAny removes a key whoever holds it. Only an administrator may ask.
 func RevokeAny(id string) error {
+	return remove(func(key Key) bool { return key.ID == id })
+}
+
+// RevokeUser removes every key a user holds. A key names its user, so one left
+// behind by a deleted account would work again for the next account of that
+// name.
+func RevokeUser(username string) error {
+	err := remove(func(key Key) bool { return key.Username == username })
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// remove stores the keys that do not match, or reports ErrNotFound when none
+// did.
+func remove(match func(Key) bool) error {
+	fileMu.Lock()
+	defer fileMu.Unlock()
+
 	keys, err := load()
 	if err != nil {
 		return err
 	}
 
-	return remove(keys, func(key Key) bool { return key.ID == id })
-}
-
-// remove stores the keys that do not match, or reports ErrNotFound when none
-// did.
-func remove(keys []Key, match func(Key) bool) error {
 	kept := make([]Key, 0, len(keys))
 	for _, key := range keys {
 		if match(key) {
@@ -283,24 +297,29 @@ func randomToken(size int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
-func load() ([]Key, error) {
-	content, err := os.ReadFile(File)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
+// fileMu makes each change one step, so that two changes at once, such as
+// issuing one key and revoking another, cannot undo each other.
+var fileMu sync.Mutex
 
+// cached is the key file, which every request with a key and every recheck of
+// one asks for.
+var cached authn.CachedFile[[]Key]
+
+func load() ([]Key, error) {
+	keys, err := cached.Load(File, func(content []byte) ([]Key, error) {
+		var keys []Key
+		err := json.Unmarshal(content, &keys)
+		return keys, err
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
 		log.Errorf("failed to read api keys: %s", err)
 		return nil, err
 	}
 
-	var keys []Key
-	if err := json.Unmarshal(content, &keys); err != nil {
-		log.Errorf("failed to parse api keys: %s", err)
-		return nil, err
-	}
-
-	return adopt(keys), nil
+	return adopt(slices.Clone(keys)), nil
 }
 
 // adopt gives a key that names no user to the system account.
@@ -361,7 +380,8 @@ func store(keys []Key) error {
 
 	// The digests are credentials in their own right for anyone who can read
 	// them alongside a captured request, so only root gets the file.
-	if err := os.WriteFile(File, content, 0o600); err != nil {
+	defer cached.Forget()
+	if err := atomicfile.WriteFile(File, content, 0o600); err != nil {
 		log.Errorf("failed to write api keys: %s", err)
 		return err
 	}
