@@ -26,17 +26,15 @@ type setRequest struct {
 	Networks []string `json:"networks"`
 }
 
-// saveMu serialises saves, which read and rewrite server.yaml.
+// saveMu keeps the saved list and the one in force the same.
 var saveMu sync.Mutex
 
 // save writes the list to server.yaml. Tests replace it.
 var save = func(networks []string) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-	conf.Security.AllowedNetworks = networks
-	return config.Write(conf)
+	return config.Update(func(conf *config.Config) error {
+		conf.Security.AllowedNetworks = networks
+		return nil
+	})
 }
 
 // Service holds the settings handlers.

@@ -197,8 +197,8 @@ func newHarness(t *testing.T, settings config.VNC) *harness {
 			h.mu.Unlock()
 			return in
 		},
-		Accounts:      fakeAccounts{"admin": "right-password", "guest": "right-password", "watcher": "right-password"},
-		Limiter:       h.limiter,
+		Accounts: fakeAccounts{"admin": "right-password", "guest": "right-password", "watcher": "right-password"},
+		Limiter:  h.limiter,
 		Hold: func(user string, valid func() bool, end func()) func() {
 			h.mu.Lock()
 			h.held = append(h.held, heldSession{user, valid, end})

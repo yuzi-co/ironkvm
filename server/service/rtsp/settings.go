@@ -4,7 +4,6 @@ import (
 	"errors"
 	"slices"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/bluenviron/gortsplib/v5"
@@ -16,41 +15,19 @@ import (
 	"NanoKVM-Server/service/stream/egress"
 )
 
-// settingsMu guards config's RTSP block, which the owner can change while a
-// request reads it.
-var settingsMu sync.RWMutex
+// running is config's RTSP block, which the owner can change while the server
+// runs.
+var running = config.NewBlock(func(c *config.Config) *config.RTSP { return &c.RTSP })
 
 // CurrentSettings returns the running settings, with the defaults filled in.
 func CurrentSettings() config.RTSP {
-	settingsMu.RLock()
-	defer settingsMu.RUnlock()
-
-	return config.GetInstance().RTSP.WithDefaults()
-}
-
-// saveSettings writes the settings to server.yaml. Tests replace it.
-var saveSettings = func(r config.RTSP) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.RTSP = r
-
-	return config.Write(conf)
+	return running.Get().WithDefaults()
 }
 
 // ApplySettings saves the settings to server.yaml and applies them to the
 // running configuration. The caller then calls Server.Apply.
 func ApplySettings(r config.RTSP) error {
-	settingsMu.Lock()
-	defer settingsMu.Unlock()
-
-	if err := saveSettings(r); err != nil {
-		return err
-	}
-	config.GetInstance().RTSP = r
-	return nil
+	return running.Set(r)
 }
 
 // Settings is what the settings page shows: the settings, and what the

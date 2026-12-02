@@ -413,8 +413,12 @@ The board goes back to 5% busy and the server to 1% in the same state, so the wo
 retained 11,341,824 bytes cost nothing that Linux can spend, because the 75MB carveout is a fixed
 reservation and not CMA.
 
-**Config** is a viper-backed singleton, `config.GetInstance()`, read from `/etc/kvm/server.yaml`
-with a compiled-in default if the file is missing. See `server/README.md` for the annotated schema.
+**Config** is a singleton, `config.GetInstance()`, read once at start from `/etc/kvm/server.yaml` with
+a compiled-in default if the file is missing. `config/load.go` matches the keys in any case and
+converts scalars of another type, as viper did before it was removed. Change the file only through
+`config.Update`, or `config.Block` for a setting that also changes in the running server. Both replace
+the file whole under one lock and keep the keys this server does not know. See `server/README.md` for
+the annotated schema.
 
 **PicoClaw** (`service/picoclaw/`, `kvmapp/picoclaw/`) is an on-device AI agent runtime that drives
 the KVM through HID and screenshots. The binary is not in the image: installing it downloads the

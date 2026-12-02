@@ -83,24 +83,9 @@ func errorCode(err error) int {
 	return -3
 }
 
-// CurrentSettings reads the settings from the running configuration.
-func CurrentSettings() config.NetBoot {
-	return config.GetInstance().NetBoot
-}
-
-// SaveSettings writes the settings to server.yaml and to the running
-// configuration.
-func SaveSettings(s config.NetBoot) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.NetBoot = s
-	if err := config.Write(conf); err != nil {
-		return err
-	}
-
-	config.GetInstance().NetBoot = s
-	return nil
-}
+// CurrentSettings and SaveSettings read and change config's NetBoot block.
+var (
+	block           = config.NewBlock(func(c *config.Config) *config.NetBoot { return &c.NetBoot })
+	CurrentSettings = block.Get
+	SaveSettings    = block.Set
+)

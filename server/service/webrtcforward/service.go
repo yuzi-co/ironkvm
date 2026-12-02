@@ -17,18 +17,16 @@ import (
 // which service/network imports. The mechanism is
 // in service/stream/webrtc/portforward.go.
 
-// saveWebRTCMutex serialises saves, which read and rewrite server.yaml.
+// saveWebRTCMutex keeps the bound port, the saved setting and the running one
+// the same.
 var saveWebRTCMutex sync.Mutex
 
 // saveWebRTC writes the setting to server.yaml. A var for the tests.
 var saveWebRTC = func(settings config.WebRTC) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-	conf.WebRTC = settings
-
-	return config.Write(conf)
+	return config.Update(func(conf *config.Config) error {
+		conf.WebRTC = settings
+		return nil
+	})
 }
 
 func (s *Service) Get(c *gin.Context) {

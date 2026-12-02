@@ -2,7 +2,6 @@ package router
 
 import (
 	"strconv"
-	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -39,8 +38,8 @@ func ipmiRouter(r *gin.Engine) {
 		GUID: ipmiGUID(redfish.LoadUUID(redfishUUIDFile)),
 
 		Addr:       utils.ListenAddr(config.GetInstance().Host, strconv.Itoa(ipmi.Port)),
-		Enabled:    ipmiEnabled,
-		SetEnabled: setIPMIEnabled,
+		Enabled:    ipmiSetting.Get,
+		SetEnabled: ipmiSetting.Set,
 	})
 	service.Start()
 
@@ -70,38 +69,6 @@ func ipmiGUID(id string) [16]byte {
 	return out
 }
 
-// ipmiSettingMu guards config's IPMI.Enabled, which the owner can change
-// while the service reads it.
-var ipmiSettingMu sync.RWMutex
-
-func ipmiEnabled() bool {
-	ipmiSettingMu.RLock()
-	defer ipmiSettingMu.RUnlock()
-
-	return config.GetInstance().IPMI.Enabled
-}
-
-// saveIPMISetting writes the setting to server.yaml. Tests replace it.
-var saveIPMISetting = func(enabled bool) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.IPMI.Enabled = enabled
-
-	return config.Write(conf)
-}
-
-// setIPMIEnabled saves the setting to server.yaml and applies it to the
-// running configuration.
-func setIPMIEnabled(enabled bool) error {
-	ipmiSettingMu.Lock()
-	defer ipmiSettingMu.Unlock()
-
-	if err := saveIPMISetting(enabled); err != nil {
-		return err
-	}
-	config.GetInstance().IPMI.Enabled = enabled
-	return nil
-}
+// ipmiSetting is config's IPMI.Enabled, which the owner can change while the
+// service reads it.
+var ipmiSetting = config.NewBlock(func(c *config.Config) *bool { return &c.IPMI.Enabled })

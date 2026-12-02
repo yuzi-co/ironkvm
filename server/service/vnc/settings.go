@@ -2,7 +2,6 @@ package vnc
 
 import (
 	"slices"
-	"sync"
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
@@ -11,42 +10,20 @@ import (
 	"NanoKVM-Server/proto"
 )
 
-// settingsMu guards config's VNC block, which the owner can change while a
-// handshake reads it.
-var settingsMu sync.RWMutex
+// running is config's VNC block, which the owner can change while the server
+// runs.
+var running = config.NewBlock(func(c *config.Config) *config.VNC { return &c.VNC })
 
 // CurrentSettings returns the running VNC settings, with the defaults filled
 // in.
 func CurrentSettings() config.VNC {
-	settingsMu.RLock()
-	defer settingsMu.RUnlock()
-
-	return config.GetInstance().VNC.WithDefaults()
-}
-
-// saveSettings writes the settings to server.yaml. Tests replace it.
-var saveSettings = func(v config.VNC) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.VNC = v
-
-	return config.Write(conf)
+	return running.Get().WithDefaults()
 }
 
 // ApplySettings saves the settings to server.yaml and applies them to the
 // running configuration. The caller then calls Server.Apply.
 func ApplySettings(v config.VNC) error {
-	settingsMu.Lock()
-	defer settingsMu.Unlock()
-
-	if err := saveSettings(v); err != nil {
-		return err
-	}
-	config.GetInstance().VNC = v
-	return nil
+	return running.Set(v)
 }
 
 // The web UI's VNC page. These handlers answer under /api/vnc, behind the

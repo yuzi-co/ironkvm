@@ -32,11 +32,11 @@ var (
 	generatedCert    = utils.CertFile
 	generatedKey     = utils.KeyFile
 
-	readTLSConfig  = config.Read
-	writeTLSConfig = config.Write
-	ensureSelfCert = utils.EnsureCert
-	certIdentity   = utils.CurrentCertIdentity
-	servingCert    = utils.ActiveCert
+	readTLSConfig   = config.Read
+	updateTLSConfig = config.Update
+	ensureSelfCert  = utils.EnsureCert
+	certIdentity    = utils.CurrentCertIdentity
+	servingCert     = utils.ActiveCert
 )
 
 // certMutex serialises the handlers that change the certificate. Each one
@@ -186,9 +186,11 @@ func pointConfigAt(certPath, keyPath string) error {
 	if conf.Cert.Crt == certPath && conf.Cert.Key == keyPath {
 		return nil
 	}
-	conf.Cert.Crt = certPath
-	conf.Cert.Key = keyPath
-	return writeTLSConfig(conf)
+	return updateTLSConfig(func(conf *config.Config) error {
+		conf.Cert.Crt = certPath
+		conf.Cert.Key = keyPath
+		return nil
+	})
 }
 
 // uploadedPairUsable reports whether the configuration names the uploaded

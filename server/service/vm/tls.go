@@ -109,38 +109,22 @@ func enableTls() error {
 		return err
 	}
 
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.Proto = "https"
-	// An uploaded certificate stays in force across an off and on. Anything
-	// else, including an uploaded pair that no longer loads, is replaced by
-	// the generated one.
-	if !uploadedPairUsable(conf) {
-		conf.Cert.Crt = utils.CertFile
-		conf.Cert.Key = utils.KeyFile
-	}
-
-	if err := config.Write(conf); err != nil {
-		return err
-	}
-
-	return nil
+	return config.Update(func(conf *config.Config) error {
+		conf.Proto = "https"
+		// An uploaded certificate stays in force across an off and on. Anything
+		// else, including an uploaded pair that no longer loads, is replaced by
+		// the generated one.
+		if !uploadedPairUsable(conf) {
+			conf.Cert.Crt = utils.CertFile
+			conf.Cert.Key = utils.KeyFile
+		}
+		return nil
+	})
 }
 
 func disableTls() error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.Proto = "http"
-
-	if err := config.Write(conf); err != nil {
-		return err
-	}
-
-	return nil
+	return config.Update(func(conf *config.Config) error {
+		conf.Proto = "http"
+		return nil
+	})
 }

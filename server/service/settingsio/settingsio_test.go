@@ -489,6 +489,35 @@ func TestMissingFieldsKeepTheBoardValue(t *testing.T) {
 	}
 }
 
+// An import reads server.yaml as the server does at start, so a key in another
+// case, a value of another type and a key this server does not know survive it.
+func TestImportReadsServerYAMLAsTheServerDoes(t *testing.T) {
+	b := newBoard(t)
+	b.writeConfig(baseConfig())
+	doc := parse(t, b.export())
+
+	b.write(config.ConfigurationFile, "PROTO: https\nport:\n  http: \"8080\"\n  https: 8443\nnewer: kept\n")
+	if _, err := b.dev.Import(doc, []string{"logging"}); err != nil {
+		t.Fatal(err)
+	}
+	conf, err := config.Parse([]byte(b.read(config.ConfigurationFile)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conf.Proto != "https" || conf.Port.Http != 8080 || conf.Logger.Level != "info" {
+		t.Fatalf("after the import: proto %q, port %d, level %q", conf.Proto, conf.Port.Http, conf.Logger.Level)
+	}
+	if !strings.Contains(b.read(config.ConfigurationFile), "newer: kept") {
+		t.Fatal("the import dropped a key this server does not know")
+	}
+
+	// The next start would replace a file without the ports by the defaults.
+	b.write(config.ConfigurationFile, "proto: https\n")
+	if _, err := b.dev.Import(doc, []string{"logging"}); err == nil {
+		t.Fatal("imported into a server.yaml without ports")
+	}
+}
+
 func TestInvalidSectionStopsTheWholeImport(t *testing.T) {
 	b := newBoard(t)
 	b.writeConfig(baseConfig())
