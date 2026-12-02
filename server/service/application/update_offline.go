@@ -14,9 +14,15 @@ import (
 	"strings"
 
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/utils"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 )
+
+// sentinelPath is a variable so tests can keep it out of /run.
+var sentinelPath = utils.TransferSentinelPath
+
+const sentinelPermission = 0644
 
 var validFilenameRegex = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 
@@ -85,7 +91,7 @@ func offlineUpdate(c *gin.Context) error {
 		return fmt.Errorf("invalid multipart data: %w", err)
 	}
 
-	target, err := processUpload(reader, contentLength, workspace.dir)
+	target, err := processUpload(reader, workspace.dir)
 	if err != nil {
 		log.Errorf("failed to upload install package: %v", err)
 		return err
@@ -188,7 +194,7 @@ func createSentinelFile() error {
 	return nil
 }
 
-func processUpload(reader *multipart.Reader, contentLength int64, workspaceDir string) (string, error) {
+func processUpload(reader *multipart.Reader, workspaceDir string) (string, error) {
 	var outPath string
 
 	for {
@@ -207,7 +213,7 @@ func processUpload(reader *multipart.Reader, contentLength int64, workspaceDir s
 			return "", fmt.Errorf("multiple files uploaded")
 		}
 
-		outPath, err = saveUploadedFile(part, contentLength, workspaceDir)
+		outPath, err = saveUploadedFile(part, workspaceDir)
 		if err != nil {
 			return "", err
 		}
@@ -220,7 +226,7 @@ func processUpload(reader *multipart.Reader, contentLength int64, workspaceDir s
 	return outPath, nil
 }
 
-func saveUploadedFile(part *multipart.Part, contentLength int64, workspaceDir string) (string, error) {
+func saveUploadedFile(part *multipart.Part, workspaceDir string) (string, error) {
 	filename := part.FileName()
 	if filename == "" {
 		return "", fmt.Errorf("no filename provided")
@@ -243,14 +249,8 @@ func saveUploadedFile(part *multipart.Part, contentLength int64, workspaceDir st
 		}
 	}()
 
-	if contentLength < 0 {
-		contentLength = 0
-	}
-	pw := newProgressWriter(out, contentLength)
-	defer pw.Stop()
-
 	// The rootfs lives on the SD card, so an unbounded upload fills the device.
-	written, err := io.Copy(pw, io.LimitReader(part, int64(maxPackageSize)+1))
+	written, err := io.Copy(out, io.LimitReader(part, int64(maxPackageSize)+1))
 	if err != nil {
 		return "", fmt.Errorf("failed to write file: %w", err)
 	}
