@@ -15,6 +15,7 @@ import (
 
 	"NanoKVM-Server/authn"
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/hostpower"
 )
 
@@ -211,12 +212,18 @@ type harness struct {
 	enabled bool
 	saved   []bool
 	saveErr error
+	// audited are the audit records.
+	audited []string
 	// https is whether the board serves the web UI over HTTPS.
 	https bool
 }
 
+// adminPassword is the admin's password. The default one has to be changed
+// before a login.
+const adminPassword = "admin-password"
+
 // newHarness builds a service on fakes, with two accounts in a real
-// authn.Store: admin/admin (admin) and alice/valid-password (user).
+// authn.Store: admin/adminPassword (admin) and alice/valid-password (user).
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -228,6 +235,9 @@ func newHarness(t *testing.T) *harness {
 	accounts := authn.NewStore(filepath.Join(t.TempDir(), "pwd"))
 	if _, ok, err := accounts.Authenticate("admin", "admin"); err != nil || !ok {
 		t.Fatalf("default login: ok=%v err=%v", ok, err)
+	}
+	if _, err := accounts.SetPassword("admin", adminPassword); err != nil {
+		t.Fatal(err)
 	}
 	if err := accounts.Create("alice", "valid-password", authn.RoleUser); err != nil {
 		t.Fatal(err)
@@ -271,7 +281,10 @@ func newHarness(t *testing.T) *harness {
 			username, ok := h.keys[secret]
 			return username, ok
 		},
-		Limiter:         h.limiter,
+		Limiter: h.limiter,
+		Audit: func(e audit.Event) {
+			h.audited = append(h.audited, strings.TrimSpace(strings.Join([]string{e.Actor, e.Via, e.IP, e.Category, e.Action, e.Target, e.Outcome, e.Detail}, " ")))
+		},
 		AuthDisabled:    func() bool { return h.authDisabled },
 		FirmwareVersion: func() string { return "2.3.0 (image v1.4.3)" },
 		NICs:            func() []NIC { return h.nics },

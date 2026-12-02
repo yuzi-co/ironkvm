@@ -11,6 +11,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"NanoKVM-Server/authn"
+	"NanoKVM-Server/service/audit"
 )
 
 // The privilege levels, IPMI 2.0 table 6-2.
@@ -355,7 +356,9 @@ func (s *Service) ipmiUser(username string) (*authn.User, []byte, string) {
 	}
 	user, err := s.deps.Accounts.Get(username)
 	// The protocol is for the power controls, so it takes the power grant.
-	if err != nil || !user.Enabled || !user.Can(authn.GrantPower) || user.IPMIPassword == "" || s.deps.Keyring == nil {
+	// An account that has to choose a new web password does that first, as
+	// with VNC.
+	if err != nil || !user.Enabled || !user.Can(authn.GrantPower) || user.MustChangePassword || user.IPMIPassword == "" || s.deps.Keyring == nil {
 		return nil, nil, ""
 	}
 	password, err := s.deps.Keyring.Open(username, user.IPMIPassword)
@@ -393,8 +396,9 @@ func (s *Service) rakp3(p *v20Packet, addr net.Addr, now time.Time) []byte {
 
 	// The console reports its own failure, such as an RAKP 2 HMAC that did
 	// not match its password, with a status here. There is nothing to
-	// answer.
+	// answer. ipmitool with a wrong password ends here.
 	if b[1] != statusOK {
+		s.auditLogin(sess, audit.OutcomeFail, "the client gave up the login")
 		s.dropLocked(sess)
 		return nil
 	}
@@ -405,6 +409,7 @@ func (s *Service) rakp3(p *v20Packet, addr net.Addr, now time.Time) []byte {
 		if s.deps.Limiter != nil {
 			s.deps.Limiter.Failed(ip, sess.username)
 		}
+		s.auditLogin(sess, audit.OutcomeFail, "wrong password")
 		return fail(statusInvalidIntegrityChk)
 	}
 	if s.deps.Limiter != nil {
@@ -422,6 +427,7 @@ func (s *Service) rakp3(p *v20Packet, addr net.Addr, now time.Time) []byte {
 	sess.state = stateActive
 	sess.lastSeen = now
 
+	s.auditLogin(sess, audit.OutcomeOK, "")
 	// Debug, not info: ipmitool opens a session for every command, and a
 	// tool that polls the power state would fill the log.
 	log.Debugf("ipmi: %q logged in from %s with cipher suite %d", sess.username, ip, sess.suite.id)
@@ -430,6 +436,21 @@ func (s *Service) rakp3(p *v20Packet, addr net.Addr, now time.Time) []byte {
 	out = binary.LittleEndian.AppendUint32(out, sess.consoleID)
 	out = append(out, sess.suite.rakp4ICV(sik, in)...)
 	return buildV20(v20Header{payloadType: payloadRAKP4}, out, nil, nil)
+}
+
+// auditLogin records the end of a handshake with an account's name. A name
+// that cannot log in is not recorded: the limiter does not count those, so
+// anyone on the network could fill the log with them.
+func (s *Service) auditLogin(sess *session, outcome, detail string) {
+	s.deps.Audit(audit.Event{
+		Actor:    sess.username,
+		Via:      "ipmi",
+		IP:       hostOf(sess.addr),
+		Category: audit.CategoryAuth,
+		Action:   "login",
+		Outcome:  outcome,
+		Detail:   detail,
+	})
 }
 
 // acceptSeq is the inbound sliding window. Zero is never valid, a number

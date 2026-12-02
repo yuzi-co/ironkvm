@@ -350,3 +350,24 @@ func TestMediaUnderTheSystemNeedsTheSameCredentials(t *testing.T) {
 		t.Fatal("the media changed without an admin")
 	}
 }
+
+func TestMediaChangesAreAudited(t *testing.T) {
+	h := newHarness(t)
+	path := h.image("a.iso")
+	admin := h.admin()
+
+	h.do(http.MethodPost, cdInsert, `{"Image":"a.iso"}`, admin...)
+	h.do(http.MethodPost, cdEject, "", admin...)
+	h.host.ejectErr = storage.ErrMediumLocked
+	h.do(http.MethodPost, cdEject, "", admin...)
+
+	prefix := "admin redfish " + clientIP + " media "
+	want := []string{
+		prefix + "insert cdrom ok " + path + " ro",
+		prefix + "eject cdrom ok",
+		prefix + "eject cdrom fail " + storage.ErrMediumLocked.Error(),
+	}
+	if strings.Join(h.audited, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("audited %q, want %q", h.audited, want)
+	}
+}

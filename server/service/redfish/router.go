@@ -17,6 +17,7 @@ import (
 
 	"NanoKVM-Server/authn"
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/hostpower"
 )
 
@@ -60,6 +61,10 @@ type Deps struct {
 	// FailureDelay is how long a failed password check waits before it
 	// answers.
 	FailureDelay time.Duration
+
+	// Audit records a login or a media change. Nil records nothing. The
+	// middleware does not: it looks at /api/ only.
+	Audit func(audit.Event)
 
 	FirmwareVersion func() string
 	NICs            func() []NIC
@@ -127,6 +132,9 @@ type Service struct {
 func New(deps Deps) *Service {
 	if deps.Now == nil {
 		deps.Now = time.Now
+	}
+	if deps.Audit == nil {
+		deps.Audit = func(audit.Event) {}
 	}
 	if deps.Enabled == nil {
 		deps.Enabled = func() bool { return true }

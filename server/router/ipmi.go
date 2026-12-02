@@ -3,6 +3,7 @@ package router
 import (
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 	"NanoKVM-Server/config"
 	"NanoKVM-Server/middleware"
 	"NanoKVM-Server/service/allowlist"
+	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/ipmi"
 	"NanoKVM-Server/service/redfish"
 	"NanoKVM-Server/service/vm"
@@ -23,6 +25,7 @@ var ipmiKeyFile = ipmi.KeyFile
 func ipmiRouter(r *gin.Engine) {
 	service := ipmi.New(ipmi.Deps{
 		Power: hostPower("ipmi"),
+		Audit: fewerLogins(audit.Record, time.Now),
 
 		Accounts: authn.DefaultStore,
 		Keyring:  ipmi.NewKeyring(ipmiKeyFile),

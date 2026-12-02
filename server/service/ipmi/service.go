@@ -14,6 +14,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"NanoKVM-Server/authn"
+	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/hostpower"
 )
 
@@ -35,6 +36,9 @@ type Deps struct {
 	// service. Packets from one it refuses are dropped unanswered. Nil
 	// allows every address.
 	ClientAllowed func(net.Addr) bool
+
+	// Audit records a login. Nil records nothing.
+	Audit func(audit.Event)
 
 	// FirmwareVersion is the version Get Device ID reports.
 	FirmwareVersion func() string
@@ -88,6 +92,9 @@ type Service struct {
 func New(deps Deps) *Service {
 	if deps.Now == nil {
 		deps.Now = time.Now
+	}
+	if deps.Audit == nil {
+		deps.Audit = func(audit.Event) {}
 	}
 	if deps.Enabled == nil {
 		deps.Enabled = func() bool { return false }

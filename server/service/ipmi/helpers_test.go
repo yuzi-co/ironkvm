@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"NanoKVM-Server/authn"
+	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/hostpower"
 )
 
@@ -137,6 +139,16 @@ type testEnv struct {
 	// refuse stands in for an allowed networks setting that excludes the
 	// test client.
 	refuse atomic.Bool
+
+	// audited are the audit records. auditMu guards it.
+	auditMu sync.Mutex
+	audited []string
+}
+
+func (env *testEnv) auditRecords() []string {
+	env.auditMu.Lock()
+	defer env.auditMu.Unlock()
+	return append([]string(nil), env.audited...)
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -185,10 +197,15 @@ func newTestEnv(t *testing.T) *testEnv {
 			Gate:              &env.host.gate,
 			Settle:            time.Nanosecond,
 		}),
-		Accounts:        env.accounts,
-		Keyring:         env.keyring,
-		Limiter:         env.limiter,
-		ClientAllowed:   func(net.Addr) bool { return !env.refuse.Load() },
+		Accounts:      env.accounts,
+		Keyring:       env.keyring,
+		Limiter:       env.limiter,
+		ClientAllowed: func(net.Addr) bool { return !env.refuse.Load() },
+		Audit: func(e audit.Event) {
+			env.auditMu.Lock()
+			defer env.auditMu.Unlock()
+			env.audited = append(env.audited, strings.TrimSpace(strings.Join([]string{e.Actor, e.Via, e.IP, e.Category, e.Action, e.Outcome, e.Detail}, " ")))
+		},
 		FirmwareVersion: func() string { return "2.4.1 (image v1.4.0)" },
 		GUID:            guid,
 		Addr:            "127.0.0.1:0",

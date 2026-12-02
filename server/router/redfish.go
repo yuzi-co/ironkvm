@@ -11,6 +11,7 @@ import (
 	"NanoKVM-Server/config"
 	"NanoKVM-Server/middleware"
 	"NanoKVM-Server/service/apikey"
+	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/redfish"
 	"NanoKVM-Server/service/storage"
 	"NanoKVM-Server/service/vm"
@@ -22,6 +23,7 @@ var redfishUUIDFile = redfish.UUIDFile
 func redfishRouter(r *gin.Engine) {
 	service := redfish.New(redfish.Deps{
 		Power: hostPower("redfish"),
+		Audit: fewerLogins(audit.Record, time.Now),
 
 		ListDrives:  storage.ListDrives,
 		InsertDrive: storage.InsertDrive,

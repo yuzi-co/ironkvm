@@ -1,6 +1,7 @@
 package router
 
 import (
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -75,4 +76,52 @@ func hostPower(via string) *hostpower.Power {
 		PowerLEDConnected: vm.PowerLEDConnected,
 		PowerLED:          vm.PowerLED,
 	})
+}
+
+// How often fewerLogins records the same login again.
+const (
+	loginRepeat     = time.Hour
+	loginFailRepeat = time.Minute
+)
+
+// fewerLogins passes events to record, but a repeat of a login only now and
+// then. ipmitool logs in for every command and a Redfish client may for every
+// poll, and the log holds about a megabyte: a monitor that asks for the power
+// state would push everything else out of it. A successful login is recorded
+// once an hour for an account and address, and at once after a failure there.
+// Failures are recorded once a minute for an address, whatever names it tries.
+func fewerLogins(record func(audit.Event), now func() time.Time) func(audit.Event) {
+	var mu sync.Mutex
+	type login struct{ ip, actor string }
+	until := map[login]time.Time{}
+
+	repeat := func(e audit.Event) bool {
+		mu.Lock()
+		defer mu.Unlock()
+
+		t := now()
+		for key, end := range until {
+			if !t.Before(end) {
+				delete(until, key)
+			}
+		}
+
+		key, window := login{e.IP, e.Actor}, loginRepeat
+		if e.Outcome != audit.OutcomeOK {
+			delete(until, key)
+			key, window = login{ip: e.IP}, loginFailRepeat
+		}
+		if _, ok := until[key]; ok {
+			return true
+		}
+		until[key] = t.Add(window)
+		return false
+	}
+
+	return func(e audit.Event) {
+		if e.Action == "login" && repeat(e) {
+			return
+		}
+		record(e)
+	}
 }

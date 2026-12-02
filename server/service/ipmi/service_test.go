@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -495,4 +497,45 @@ func TestAHandshakeThatEndsClearsItsPasswordCopy(t *testing.T) {
 		env.service.Stop()
 		cleared(t, kuid)
 	})
+}
+
+func TestLoginsAreAudited(t *testing.T) {
+	env := newTestEnv(t)
+	dial(t, env.service).login(17, adminName, adminIPMI, privAdmin|lookupNameOnly)
+
+	suite := suiteByID(t, 3)
+	for _, name := range []string{adminName, "nobody"} {
+		c := dial(t, env.service)
+		c.ignoreRAKP2 = true
+		_, _ = c.openSession(suite.auth, suite.integrity, suite.confidentiality, 0)
+		_, _ = c.rakp(name, "not-the-password", privAdmin|lookupNameOnly)
+	}
+
+	want := []string{
+		adminName + " ipmi 127.0.0.1 auth login ok",
+		adminName + " ipmi 127.0.0.1 auth login fail wrong password",
+	}
+	if got := env.auditRecords(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("audited %q, want %q", got, want)
+	}
+}
+
+// An account that still has the password it came with changes it in the web
+// UI first, as with VNC.
+func TestAnAccountThatMustChangeItsPasswordIsRefused(t *testing.T) {
+	env := newTestEnv(t)
+	accounts := authn.NewStore(filepath.Join(t.TempDir(), "pwd"))
+	env.accounts = accounts
+	env.service.mu.Lock()
+	env.service.deps.Accounts = accounts
+	env.service.mu.Unlock()
+	env.setIPMIPassword(t, adminName, adminIPMI)
+
+	c := dial(t, env.service)
+	suite := suiteByID(t, 17)
+	_, _ = c.openSession(suite.auth, suite.integrity, suite.confidentiality, 0)
+	status, err := c.rakp(adminName, adminIPMI, privAdmin|lookupNameOnly)
+	if err != nil || status != statusUnauthorizedName {
+		t.Fatalf("status %#x, %v", status, err)
+	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"NanoKVM-Server/authn"
 	"NanoKVM-Server/middleware"
+	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/auth"
 )
 
@@ -142,6 +143,7 @@ func (s *Service) checkPassword(c *gin.Context, username, password string) (*aut
 	}
 	if !ok {
 		check.Failed()
+		s.auditLogin(ip, username, nil, audit.OutcomeFail, "wrong username or password")
 		time.Sleep(s.deps.FailureDelay)
 		unauthorized(c)
 		return nil, false
@@ -159,13 +161,43 @@ func (s *Service) checkPassword(c *gin.Context, username, password string) (*aut
 	// Redfish reaches the power controls, so it takes the power grant. Answered
 	// like a wrong password.
 	if !user.Can(authn.GrantPower) {
+		s.auditLogin(ip, username, user, audit.OutcomeDenied, "no power control")
 		unauthorized(c)
 		return nil, false
 	}
 
 	check.Succeeded()
+
+	// The web UI makes such an account choose a password before it may do
+	// anything else, and Redfish has no way to, as with VNC.
+	if user.MustChangePassword {
+		s.auditLogin(ip, username, user, audit.OutcomeDenied, "the password must be changed first")
+		writeError(c, http.StatusForbidden, "InsufficientPrivilege", "change the password in the web UI first")
+		return nil, false
+	}
+
 	s.credentials.remember(user, password)
+	s.auditLogin(ip, username, user, audit.OutcomeOK, "")
 	return user, true
+}
+
+// auditLogin records a password check. Credentials the cache answers for are
+// not checked again, so a client that sends them on every request is recorded
+// when they enter the cache. user is nil when the check failed.
+func (s *Service) auditLogin(ip, username string, user *authn.User, outcome, detail string) {
+	e := audit.Event{
+		Actor:    username,
+		Via:      "redfish",
+		IP:       ip,
+		Category: audit.CategoryAuth,
+		Action:   "login",
+		Outcome:  outcome,
+		Detail:   detail,
+	}
+	if user != nil {
+		e.Actor, e.Role = user.Username, string(user.Role)
+	}
+	s.deps.Audit(e)
 }
 
 func unauthorized(c *gin.Context) {
