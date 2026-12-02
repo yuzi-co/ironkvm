@@ -98,22 +98,35 @@ FAILS=0
 HOLD=0
 STUCK=
 
-# The pid of the udhcpc S30eth started, the server's address trial starts the
-# same one with the same pid file, and nothing when it is not running.
+# The checks of a healthy pass run in this shell, with the read builtin and
+# variables instead of cat, awk and command substitutions, because they run
+# every INTERVAL for as long as the board is up. A healthy pass forks ip and
+# arping, and the loop's sleep.
+
+# pid: the udhcpc S30eth started, the server's address trial starts the
+# same one with the same pid file. Status 1 when it is not running.
 udhcpc_pid() {
-    pid=$(cat "$RUN_DIR/udhcpc.$IF.pid" 2>/dev/null)
-    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && echo "$pid"
+    pid=
+    { read -r pid < "$RUN_DIR/udhcpc.$IF.pid"; } 2>/dev/null
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
 }
 
 carrier() {
-    [ "$(cat "$NET/$IF/carrier" 2>/dev/null)" = 1 ]
+    up=
+    { read -r up < "$NET/$IF/carrier"; } 2>/dev/null
+    [ "$up" = 1 ]
 }
 
-# The gateway of the default route on the wired interface only. A default
-# route through Wi-Fi is not this script's business.
+# gw: the gateway of the default route on the wired interface only. A default
+# route through Wi-Fi is not this script's business. Status 1 for none.
 gateway() {
-    ip -4 route show default dev "$IF" 2>/dev/null |
-        awk '$1 == "default" && $2 == "via" { print $3; exit }'
+    routes=$(ip -4 route show default dev "$IF" 2>/dev/null)
+    case "$routes" in
+        *"default via "*) gw=${routes#*default via } ;;
+        *) return 1 ;;
+    esac
+    gw=${gw%%[!0-9.]*}
+    [ -n "$gw" ]
 }
 
 gateway_alive() {   # $1 = the gateway
@@ -140,10 +153,9 @@ tick() {
         return 0
     fi
     if [ -e "$NODHCP" ]; then calm; return 0; fi
-    pid=$(udhcpc_pid) || { calm; return 0; }
+    udhcpc_pid || { calm; return 0; }
     carrier || { calm; return 0; }
-    gw=$(gateway)
-    [ -n "$gw" ] || { calm; return 0; }
+    gateway || { calm; return 0; }
 
     if gateway_alive "$gw"; then
         calm
