@@ -1,13 +1,16 @@
 package notify
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
 
+	"NanoKVM-Server/authn"
 	"NanoKVM-Server/service/events"
 	"NanoKVM-Server/utils/atomicfile"
 )
@@ -207,6 +210,8 @@ func (s Settings) Validate() error {
 type Store struct {
 	path string
 	mu   sync.Mutex
+	// file is asked every few seconds while the signal is watched.
+	file authn.CachedFile[Settings]
 }
 
 // NewStore returns a store on path.
@@ -222,12 +227,13 @@ func (st *Store) Load() (Settings, error) {
 }
 
 func (st *Store) loadLocked() (Settings, error) {
-	var s Settings
-	found, err := atomicfile.ReadJSON(st.path, &s)
-	if found && err != nil {
-		return Settings{}, errors.New("the notification settings file is not valid JSON")
-	}
-	if err != nil {
+	s, err := st.file.Load(st.path, func(data []byte) (s Settings, err error) {
+		if json.Unmarshal(data, &s) != nil {
+			err = errors.New("the notification settings file is not valid JSON")
+		}
+		return s, err
+	})
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Settings{}, err
 	}
 	return s.WithDefaults(), nil
@@ -258,6 +264,7 @@ func (st *Store) Update(fn func(*Settings) error) (Settings, error) {
 }
 
 func (st *Store) save(s Settings) error {
+	defer st.file.Forget()
 	return atomicfile.WriteJSON(st.path, s, 0o600)
 }
 
