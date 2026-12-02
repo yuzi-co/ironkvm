@@ -805,7 +805,8 @@ fi
 
 case "$1" in
   start)
-    echo -n kvm > /boot/hostname.prefix
+    # /boot is FAT on the SD card, so it is written only when it has to change.
+    [ "$(cat /boot/hostname.prefix 2>/dev/null)" = kvm ] || echo -n kvm > /boot/hostname.prefix
 
     # The stock rootfs ships /root and this fork's images do not.
     # The ironkvm-dist image manifest removes it, because a running board
@@ -834,21 +835,12 @@ case "$1" in
         echo "$first_uint$second_uint" > /device_key
     fi
 
-    # Set iptables rules (skip if already present)
-    iptables -C INPUT -i eth0 -p tcp --dport 80 -m state --state NEW,ESTABLISHED -j ACCEPT 2>/dev/null || \
-    iptables -A INPUT -i eth0 -p tcp --dport 80 -m state --state NEW,ESTABLISHED -j ACCEPT
-
-    iptables -C OUTPUT -o eth0 -p tcp --sport 80 -m state --state ESTABLISHED -j ACCEPT 2>/dev/null || \
-    iptables -A OUTPUT -o eth0 -p tcp --sport 80 -m state --state ESTABLISHED -j ACCEPT
-
-    iptables -C INPUT -i eth0 -p tcp --sport 22 -m state --state NEW,ESTABLISHED -j ACCEPT 2>/dev/null || \
-    iptables -A INPUT -i eth0 -p tcp --sport 22 -m state --state NEW,ESTABLISHED -j ACCEPT
-
-    iptables -C OUTPUT -o eth0 -p tcp --dport 22 -m state --state ESTABLISHED -j ACCEPT 2>/dev/null || \
-    iptables -A OUTPUT -o eth0 -p tcp --dport 22 -m state --state ESTABLISHED -j ACCEPT
-
-    iptables -C OUTPUT -o eth0 -p tcp --sport 8000 -m state --state ESTABLISHED -j DROP 2>/dev/null || \
-    iptables -A OUTPUT -o eth0 -p tcp --sport 8000 -m state --state ESTABLISHED -j DROP
+    # Set iptables rules (skip if already present). Nothing here matches on
+    # connection state: -m state loads conntrack, which then tracks every
+    # packet of every connection. This rule used to match ESTABLISHED, which
+    # stopped any connection on this port; without it the port is as closed.
+    iptables -C OUTPUT -o eth0 -p tcp --sport 8000 -j DROP 2>/dev/null || \
+    iptables -A OUTPUT -o eth0 -p tcp --sport 8000 -j DROP
 
     # Never answer DHCP on the wired network. udhcpd serves the USB and the
     # WiFi AP subnets, but it listens for 255.255.255.255 broadcasts, and the
