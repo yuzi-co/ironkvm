@@ -272,7 +272,7 @@ mutate_pipe() {
     fi
 }
 mutate_pipe "the logger keeps the write end, so it never sees end of file" \
-    's/ <&9 8>&- 9<&- &$/ <\&9 9<\&- \&/'
+    's/ 2>&1 8>&- 9<&- &$/ 2>\&1 9<\&- \&/'
 mutate_pipe "the logger dies of the TERM a stop sends" \
     "s/( trap '' HUP INT QUIT TERM PIPE; exec/( exec/"
 mutate_pipe "the lines go out at notice" \
