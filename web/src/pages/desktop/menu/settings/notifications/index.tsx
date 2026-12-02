@@ -12,6 +12,7 @@ import type {
   NotifyState
 } from '@/api/notify.ts';
 import { describeFailure } from '@/lib/feedback.ts';
+import { keepEdits } from '@/lib/settings-draft.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
 
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
@@ -112,7 +113,7 @@ export const Notifications = () => {
     return pollWhileVisible(getState, statePollMs);
   }, [getSettings, getState]);
 
-  function save(next: NotifySettings, withEdits: Edits) {
+  function save(next: NotifySettings, withEdits: Edits, isSwitch = false) {
     setIsSaving(true);
     api
       .setNotifySettings(toSave(next, withEdits))
@@ -122,8 +123,12 @@ export const Notifications = () => {
           return;
         }
         setSettings(rsp.data);
-        setDraft(rsp.data);
-        setEdits({});
+        if (isSwitch) {
+          setDraft((current) => keepEdits<NotifySettings>(current, rsp.data, ['enabled']));
+        } else {
+          setDraft(rsp.data);
+          setEdits({});
+        }
         message.success(t('settings.notifications.saved'));
         getState();
       })
@@ -134,7 +139,7 @@ export const Notifications = () => {
   // The master switch saves at once, with the settings as last saved.
   function setEnabled(enabled: boolean) {
     if (!settings) return;
-    save({ ...settings, enabled }, {});
+    save({ ...settings, enabled }, {}, true);
   }
 
   function update(change: Partial<NotifySettings>) {

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import * as api from '@/api/dashcam.ts';
 import type { DashcamClip, DashcamSettings, DashcamState } from '@/api/dashcam.ts';
 import { describeFailure } from '@/lib/feedback.ts';
+import { keepEdits } from '@/lib/settings-draft.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
 
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
@@ -55,7 +56,7 @@ export const Dashcam = () => {
     return pollWhileVisible(loadState, pollMs);
   }, [loadSettings, loadState]);
 
-  function save(next: DashcamSettings) {
+  function save(next: DashcamSettings, isSwitch = false) {
     setIsSaving(true);
     api
       .setDashcamSettings(next)
@@ -65,7 +66,9 @@ export const Dashcam = () => {
           return;
         }
         setSettings(rsp.data);
-        setDraft(rsp.data);
+        setDraft((current) =>
+          isSwitch ? keepEdits<DashcamSettings>(current, rsp.data, ['enabled']) : rsp.data
+        );
         message.success(t('settings.dashcam.saved'));
         loadState();
       })
@@ -122,7 +125,7 @@ export const Dashcam = () => {
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
-            onChange={(value) => settings && save({ ...settings, enabled: value })}
+            onChange={(value) => settings && save({ ...settings, enabled: value }, true)}
           />
         </div>
 

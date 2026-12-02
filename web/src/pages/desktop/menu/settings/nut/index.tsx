@@ -104,7 +104,8 @@ export const Nut = () => {
         setDraft((current) =>
           current ? { ...current, enabled: next.enabled, passwordSet: passwordNow } : next
         );
-        setPassword('');
+        // The switch and the removal save no typed password, which stays.
+        if (extra.password) setPassword('');
         message.success(t('settings.nut.saved'));
         getState();
       })
