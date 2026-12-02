@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -64,6 +65,11 @@ type User struct {
 	TokenVersion       uint64 `json:"tokenVersion"`
 	MustChangePassword bool   `json:"mustChangePassword,omitempty"`
 	SystemAccount      bool   `json:"systemAccount,omitempty"`
+	// Grants is what a user may do; nil, the value older servers leave, is
+	// DefaultGrants. It is written even when it is empty, because an empty set
+	// and no set mean different things. The other roles ignore it, and it is
+	// kept, so an account that is a user again has what it had.
+	Grants []Grant `json:"grants"`
 	// OnDiskViewOnly is how a viewer is written to the account file, and it is
 	// never set on a user in memory. See toDisk.
 	OnDiskViewOnly bool `json:"viewOnly,omitempty"`
@@ -109,12 +115,15 @@ func (u *User) OIDCLinked() bool {
 }
 
 type UserInfo struct {
-	Username      string `json:"username"`
-	Role          Role   `json:"role"`
-	Enabled       bool   `json:"enabled"`
-	SystemAccount bool   `json:"systemAccount,omitempty"`
-	TOTPEnabled   bool   `json:"totpEnabled,omitempty"`
-	OIDCLinked    bool   `json:"oidcLinked,omitempty"`
+	Username string `json:"username"`
+	// Grants is what the account holds as a user: the stored grants, with what
+	// they imply.
+	Grants        []Grant `json:"grants"`
+	Role          Role    `json:"role"`
+	Enabled       bool    `json:"enabled"`
+	SystemAccount bool    `json:"systemAccount,omitempty"`
+	TOTPEnabled   bool    `json:"totpEnabled,omitempty"`
+	OIDCLinked    bool    `json:"oidcLinked,omitempty"`
 	// OIDCIssuer is the issuer the link was made under.
 	OIDCIssuer string `json:"-"`
 }
@@ -122,6 +131,8 @@ type UserInfo struct {
 type UserPatch struct {
 	Role    *Role
 	Enabled *bool
+	// Grants replaces the account's grants.
+	Grants *[]Grant
 }
 
 type database struct {
@@ -191,6 +202,7 @@ func (s *Store) List() ([]UserInfo, error) {
 	for _, user := range db.Users {
 		users = append(users, UserInfo{
 			Username:      user.Username,
+			Grants:        effectiveGrants(user.Grants),
 			Role:          user.Role,
 			Enabled:       user.Enabled,
 			SystemAccount: user.SystemAccount,
@@ -370,7 +382,16 @@ func (s *Store) ValidateToken(username string, tokenVersion uint64) (*User, erro
 }
 
 func (s *Store) Create(username, password string, role Role) error {
-	return s.create(User{Username: username, Role: role}, password)
+	return s.CreateWithGrants(username, password, role, nil)
+}
+
+// CreateWithGrants creates an account with the given grants; nil gives it the
+// default ones.
+func (s *Store) CreateWithGrants(username, password string, role Role, grants []Grant) error {
+	if err := ValidateGrants(grants); err != nil {
+		return err
+	}
+	return s.create(User{Username: username, Role: role, Grants: slices.Clone(grants)}, password)
 }
 
 // CreateOIDC creates an account for a single sign-on, already linked to the
@@ -440,6 +461,11 @@ func (s *Store) Update(actor, username string, patch UserPatch) (*User, error) {
 	if patch.Role != nil && !IsValidRole(*patch.Role) {
 		return nil, errors.New("invalid role")
 	}
+	if patch.Grants != nil {
+		if err = ValidateGrants(*patch.Grants); err != nil {
+			return nil, err
+		}
+	}
 	if actor == username && user.Role == RoleAdmin &&
 		((patch.Role != nil && *patch.Role != RoleAdmin) || (patch.Enabled != nil && !*patch.Enabled)) {
 		return nil, ErrSelfModification
@@ -456,6 +482,11 @@ func (s *Store) Update(actor, username string, patch UserPatch) (*User, error) {
 	}
 	if patch.Enabled != nil && user.Enabled != *patch.Enabled {
 		user.Enabled = *patch.Enabled
+		changed = true
+	}
+	if patch.Grants != nil && (user.Grants == nil || !slices.Equal(user.Grants, *patch.Grants)) {
+		// Never nil: that would mean the default grants rather than none.
+		user.Grants = append([]Grant{}, *patch.Grants...)
 		changed = true
 	}
 	if !changed {
@@ -964,6 +995,8 @@ func cloneUser(user *User) *User {
 	}
 	copy := *user
 	copy.RecoveryCodes = append([]string(nil), user.RecoveryCodes...)
+	// slices.Clone keeps a nil set nil and an empty one empty.
+	copy.Grants = slices.Clone(user.Grants)
 	return &copy
 }
 
@@ -1002,12 +1035,21 @@ func syncLegacyAccount(db *database) {
 // viewerHashPrefix marks the password hash of a viewer on disk.
 const viewerHashPrefix = "viewer$"
 
+// grantsHashPrefix marks the password hash of a user on disk who may do less
+// than the user role could before there were grants.
+const grantsHashPrefix = "grants$"
+
 // toDisk returns the database as it is written. A server that predates the
 // viewer role rejects the whole account file over a role it does not know, and
 // slot A may run such a server against the same /etc/kvm. So a viewer is
 // written as an ordinary user with viewOnly set and a password hash that is
 // not a hash. Such a server loads the file and refuses the viewer's login,
 // which fails closed, and keeps every other account working.
+//
+// A server that predates the grants ignores them and gives every user console
+// control and power. So a user who lacks one of those is written with a hash
+// that is not a hash as well. A user with more than those loses only the rest
+// there.
 func toDisk(db *database) *database {
 	out := *db
 	out.Users = make([]User, len(db.Users))
@@ -1016,6 +1058,8 @@ func toDisk(db *database) *database {
 			user.Role = RoleUser
 			user.OnDiskViewOnly = true
 			user.PasswordHash = viewerHashPrefix + user.PasswordHash
+		} else if user.lacksDefaultGrant() {
+			user.PasswordHash = grantsHashPrefix + user.PasswordHash
 		}
 		out.Users[index] = user
 	}
@@ -1026,6 +1070,9 @@ func toDisk(db *database) *database {
 func fromDisk(db *database) {
 	for index := range db.Users {
 		user := &db.Users[index]
+		if user.lacksDefaultGrant() {
+			user.PasswordHash = strings.TrimPrefix(user.PasswordHash, grantsHashPrefix)
+		}
 		if !user.OnDiskViewOnly {
 			continue
 		}

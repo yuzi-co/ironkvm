@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Divider } from 'antd';
 import { useSetAtom } from 'jotai';
 import { MouseIcon } from 'lucide-react';
@@ -12,6 +11,7 @@ import {
   scrollDirectionAtom,
   scrollIntervalAtom
 } from '@/jotai/mouse';
+import { useCan } from '@/hooks/useCan.ts';
 import { MenuItem } from '@/components/menu-item.tsx';
 
 import { Cursor } from './cursor.tsx';
@@ -27,9 +27,8 @@ import { Speed } from './speed.tsx';
 // devices every viewer's input goes through. Original resolution changes what you see, so it sits in the Screen menu.
 export const Mouse = () => {
   const { t } = useTranslation();
-  const { account } = useAuth();
   // The server takes jiggler changes from admins only.
-  const isAdmin = account.role === 'admin';
+  const canSetUp = useCan()('device');
   const [openCount, setOpenCount] = useState(0);
 
   const setMouseStyle = useSetAtom(mouseStyleAtom);
@@ -65,7 +64,7 @@ export const Mouse = () => {
       <MouseMode />
       <Direction />
       <Speed />
-      {isAdmin && (
+      {canSetUp && (
         <>
           <Divider style={{ margin: '10px 0' }} />
           <Jiggler refreshKey={openCount} />

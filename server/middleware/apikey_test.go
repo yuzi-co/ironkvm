@@ -50,7 +50,7 @@ func issueKey(t *testing.T, username string) string {
 
 func protectedEngine() *gin.Engine {
 	r := gin.New()
-	r.POST("/api/vm/system/reboot", CheckToken(), func(c *gin.Context) {
+	r.POST("/api/vm/gpio", CheckToken(), func(c *gin.Context) {
 		c.String(http.StatusOK, "ok")
 	})
 	return r
@@ -59,7 +59,7 @@ func protectedEngine() *gin.Engine {
 func keyedRequest(t *testing.T, header string, value string, origin string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	req := httptest.NewRequest(http.MethodPost, "/api/vm/system/reboot", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/vm/gpio", nil)
 	req.Host = "nanokvm.local"
 	if header != "" {
 		req.Header.Set(header, value)

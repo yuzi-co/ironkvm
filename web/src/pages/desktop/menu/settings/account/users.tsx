@@ -11,6 +11,8 @@ import { pendingForAccount } from '@/lib/oidc.ts';
 import { parseRole } from '@/lib/roles.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
+import { GrantsModal } from './grants-modal.tsx';
+
 type CreateValues = {
   username: string;
   password: string;
@@ -40,6 +42,7 @@ export const Users = () => {
   // A server that refuses a single sign-on to an account with no link lets an
   // administrator link it first (ironkvm-dist#169).
   const hasOidcPrelink = useServerFeature('oidc-prelink') === true;
+  const hasGrants = useServerFeature('user-grants') === true;
   function roleOptions(current?: UserRole) {
     const options: { value: UserRole; label: string }[] = [
       { value: 'admin', label: t('settings.account.roles.admin') },
@@ -58,6 +61,7 @@ export const Users = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [passwordUser, setPasswordUser] = useState<string | null>(null);
+  const [grantsUser, setGrantsUser] = useState<User | null>(null);
   // The account being linked to an identity provider account, and the
   // refused sign-ins to pick one from.
   const [linkUser, setLinkUser] = useState<string | null>(null);
@@ -80,6 +84,7 @@ export const Users = () => {
             (Array.isArray(data) ? data : []).map((user: User) => ({
               username: user.username,
               role: parseRole(user.role),
+              grants: Array.isArray(user.grants) ? user.grants : undefined,
               enabled: user.enabled !== false,
               systemAccount: user.systemAccount === true,
               totpEnabled: user.totpEnabled === true,
@@ -275,6 +280,15 @@ export const Users = () => {
                 unCheckedChildren={t('settings.account.users.disabled')}
                 onChange={(enabled) => updateUser(user, { enabled })}
               />
+              {hasGrants && user.role === 'user' && (
+                <Button
+                  size="small"
+                  disabled={isLoading || isProtected}
+                  onClick={() => setGrantsUser(user)}
+                >
+                  {t('settings.account.permissions.title')}
+                </Button>
+              )}
               <Button
                 size="small"
                 disabled={isLoading || isProtected}
@@ -326,6 +340,20 @@ export const Users = () => {
           );
         })}
       </div>
+
+      {grantsUser && (
+        <GrantsModal
+          key={grantsUser.username}
+          user={grantsUser}
+          onClose={() => setGrantsUser(null)}
+          onSaved={() => {
+            setGrantsUser(null);
+            messageApi.success(t('settings.account.permissions.saved'));
+            setIsLoading(true);
+            loadUsers();
+          }}
+        />
+      )}
 
       <Modal
         title={t('settings.account.users.create')}

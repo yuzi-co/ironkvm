@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { message, Switch, Tooltip } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm';
+import { useCan } from '@/hooks/useCan.ts';
 
 import { PowerLedState } from './power-led-state.tsx';
 
@@ -18,7 +18,7 @@ type PowerLedProps = {
 // only the state line.
 export const PowerLed = ({ isPowerOn, connected, setConnected }: PowerLedProps) => {
   const { t } = useTranslation();
-  const { account } = useAuth();
+  const canSetUp = useCan()('device');
   const [isSaving, setIsSaving] = useState(false);
 
   async function update(value: boolean) {
@@ -49,7 +49,7 @@ export const PowerLed = ({ isPowerOn, connected, setConnected }: PowerLedProps) 
             size="small"
             checked={connected}
             loading={isSaving}
-            disabled={account.role !== 'admin'}
+            disabled={!canSetUp}
             onChange={update}
           />
         </div>

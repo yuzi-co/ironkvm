@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"NanoKVM-Server/authn"
@@ -36,6 +37,9 @@ const (
 type Principal struct {
 	Username string
 	Role     authn.Role
+	// Grants is what an account with the user role may do. The other roles do
+	// not look at it.
+	Grants []authn.Grant
 	// ShareID is set for a session that came from a share link. Such a
 	// principal has no account behind it.
 	ShareID string
@@ -47,6 +51,18 @@ type Principal struct {
 	// SessionID is the public id of the login session the request came
 	// through (authn.LoginSession), for a request that came through one.
 	SessionID string
+}
+
+// Can reports whether the principal may do what a grant names.
+func (p Principal) Can(grant authn.Grant) bool {
+	switch p.Role {
+	case authn.RoleAdmin:
+		return true
+	case authn.RoleUser:
+		return slices.Contains(p.Grants, grant)
+	default:
+		return grant == authn.GrantConsoleView
+	}
 }
 
 type Token struct {
@@ -142,6 +158,9 @@ func CheckSession() gin.HandlerFunc {
 	}
 }
 
+// RequireRole lets the listed roles through. A user goes through as well when
+// the route is in grantRoutes and the account holds a grant that opens it:
+// that list is how a route for administrators is handed out.
 func RequireRole(roles ...authn.Role) gin.HandlerFunc {
 	allowed := make(map[authn.Role]struct{}, len(roles))
 	for _, role := range roles {
@@ -153,7 +172,11 @@ func RequireRole(roles ...authn.Role) gin.HandlerFunc {
 			abortUnauthorized(c)
 			return
 		}
-		if _, ok = allowed[principal.Role]; !ok {
+		_, ok = allowed[principal.Role]
+		if !ok && principal.Role == authn.RoleUser {
+			ok = slices.ContainsFunc(grantsOf(c), principal.Can)
+		}
+		if !ok {
 			c.JSON(http.StatusForbidden, "forbidden")
 			c.Abort()
 			return
@@ -266,7 +289,13 @@ func authenticateBySession(c *gin.Context) (Principal, *Token, bool) {
 		noteSignedInAdmin(c)
 	}
 
-	return Principal{Username: user.Username, Role: user.Role, Via: "session", SessionID: loginSession.ID}, token, true
+	return Principal{
+		Username:  user.Username,
+		Role:      user.Role,
+		Grants:    user.EffectiveGrants(),
+		Via:       "session",
+		SessionID: loginSession.ID,
+	}, token, true
 }
 
 // authenticateByShare accepts a session opened from a share link for as long

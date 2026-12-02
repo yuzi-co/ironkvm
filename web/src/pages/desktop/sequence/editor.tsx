@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Button, Input, message, Modal, Tooltip } from 'antd';
 import type { TFunction } from 'i18next';
 import { useAtom, useSetAtom } from 'jotai';
@@ -33,6 +32,7 @@ import {
   sequenceStatusAtom,
   type MacroDraft
 } from '@/jotai/sequence.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { ScrollArea } from '@/components/ui/scroll-area.tsx';
 
 // The pause a new pause step starts with.
@@ -89,8 +89,7 @@ type EditorModalProps = {
 
 const EditorModal = ({ draft, onClose }: EditorModalProps) => {
   const { t } = useTranslation();
-  const { account } = useAuth();
-  const isAdmin = account.role === 'admin';
+  const canEdit = useCan()('device');
   const setKeyboardLock = useSetAtom(keyboardLockAtom);
   const setStatus = useSetAtom(sequenceStatusAtom);
   const setMacrosVersion = useSetAtom(macrosVersionAtom);
@@ -234,7 +233,7 @@ const EditorModal = ({ draft, onClose }: EditorModalProps) => {
   }
 
   const saveButton = (
-    <Button type="primary" loading={isSaving} disabled={!isAdmin} onClick={save}>
+    <Button type="primary" loading={isSaving} disabled={!canEdit} onClick={save}>
       {t('keyboard.macro.save')}
     </Button>
   );
@@ -253,7 +252,7 @@ const EditorModal = ({ draft, onClose }: EditorModalProps) => {
         <Button key="play" loading={isPlaying} onClick={play}>
           {t('keyboard.macro.playNow')}
         </Button>,
-        isAdmin ? (
+        canEdit ? (
           <span key="save">{saveButton}</span>
         ) : (
           <Tooltip key="save" title={t('keyboard.macro.adminOnly')}>

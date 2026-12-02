@@ -1,6 +1,6 @@
 import { createHashRouter, Outlet } from 'react-router';
 
-import { AdminRoute, ProtectedRoute } from '@/components/auth';
+import { GrantRoute, ProtectedRoute } from '@/components/auth';
 import { RouteError } from '@/components/error-boundary';
 import { Root } from '@/components/root';
 
@@ -39,9 +39,9 @@ export const router = createHashRouter([
       },
       {
         element: (
-          <AdminRoute>
+          <GrantRoute grant="terminal">
             <Outlet />
-          </AdminRoute>
+          </GrantRoute>
         ),
         children: [
           {

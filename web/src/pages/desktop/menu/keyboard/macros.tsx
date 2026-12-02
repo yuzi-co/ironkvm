@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Divider, message, Popconfirm, Popover, Tooltip } from 'antd';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { CircleIcon, ListVideoIcon, PencilIcon, PlayIcon, Trash2Icon } from 'lucide-react';
@@ -14,6 +13,7 @@ import {
   macrosVersionAtom,
   sequenceStatusAtom
 } from '@/jotai/sequence.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { startRecording } from '@/pages/desktop/sequence/recording.ts';
@@ -29,8 +29,7 @@ const iconButtonClassName =
 // shows it and stops it.
 export const Macros = () => {
   const { t } = useTranslation();
-  const { account } = useAuth();
-  const isAdmin = account.role === 'admin';
+  const canEdit = useCan()('device');
   const supported = useServerFeature('hid-macros');
 
   const [isOpen, setIsOpen] = useState(false);
@@ -127,7 +126,7 @@ export const Macros = () => {
                 <PencilIcon size={13} />
               </button>
             </Tooltip>
-            {isAdmin && (
+            {canEdit && (
               <Popconfirm
                 title={t('keyboard.macro.deleteConfirm', { name: macro.name })}
                 onConfirm={() => remove(macro)}

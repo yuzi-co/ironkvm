@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useAuth } from '@/contexts/auth.ts';
 import { Alert, Button, Divider, message, Modal, Switch } from 'antd';
 import { useSetAtom } from 'jotai';
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon, RefreshCwIcon } from 'lucide-react';
@@ -27,6 +28,7 @@ function responseMessage(rsp: { msg?: string; message?: string }) {
 
 export const MCP = () => {
   const { t } = useTranslation();
+  const { account } = useAuth();
   const [modal, contextHolder] = Modal.useModal();
   const setAIControlStatus = useSetAtom(aiControlStatusAtom);
   const hasTiers = useServerFeature('agent-tiers') === true;
@@ -248,7 +250,7 @@ export const MCP = () => {
           </div>
         )}
 
-        {hasTiers && <CapabilityTiers />}
+        {hasTiers && account.role === 'admin' && <CapabilityTiers />}
       </div>
     </>
   );

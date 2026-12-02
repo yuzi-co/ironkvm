@@ -45,7 +45,7 @@ export const handlers = [
     }
     return HttpResponse.json({
       code: 0,
-      data: { username: 'admin', role: 'admin' }
+      data: { username: 'admin', role: 'admin', grants: [] }
     });
   }),
   http.post('/api/auth/logout', () => {

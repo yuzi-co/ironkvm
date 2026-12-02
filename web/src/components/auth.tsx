@@ -5,6 +5,7 @@ import { Navigate, useLocation } from 'react-router';
 
 import { Account, getAccount } from '@/api/auth.ts';
 import { AUTH_EXPIRED_EVENT } from '@/lib/auth-events.ts';
+import { parseGrants, type Grant } from '@/lib/grants.ts';
 import { parseRole } from '@/lib/roles.ts';
 
 export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
@@ -27,6 +28,7 @@ export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
         setAccount({
           username: rsp.data.username,
           role: parseRole(rsp.data.role),
+          grants: parseGrants(rsp.data.grants, parseRole(rsp.data.role)),
           systemAccount: rsp.data.systemAccount === true
         });
       })
@@ -66,7 +68,7 @@ export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   return <AuthContext.Provider value={{ account }}>{children}</AuthContext.Provider>;
 };
 
-export const AdminRoute = ({ children }: { children: ReactNode }) => {
+export const GrantRoute = ({ grant, children }: { grant: Grant; children: ReactNode }) => {
   const { account } = useAuth();
-  return account.role === 'admin' ? children : <Navigate to="/" replace />;
+  return account.grants.includes(grant) ? children : <Navigate to="/" replace />;
 };

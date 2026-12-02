@@ -19,6 +19,7 @@ import {
   menuDisabledItemsAtom,
   virtualDiskEnabledAtom
 } from '@/jotai/settings.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { useMediaQuery } from '@/hooks/useMediaQuery.ts';
 import { useMenuBounds } from '@/hooks/useMenuBounds.ts';
 import { useMenuVisibility } from '@/hooks/useMenuVisibility.ts';
@@ -58,16 +59,17 @@ export const Menu = () => {
   const { t } = useTranslation();
   const nodeRef = useRef<HTMLDivElement | null>(null);
   const { account } = useAuth();
-  const isAdmin = account.role === 'admin';
-  // A view-only account gets the picture and the sound, and no control: the
-  // server refuses the rest, and the bar does not offer it.
-  const isViewer = account.role === 'viewer';
+  const can = useCan();
+  // An account without console control gets the picture and the sound, and no
+  // control: the server refuses the rest, and the bar does not offer it.
+  const isViewer = !can('console.control');
+  const canReadDevices = can('device');
   const [isVirtualDiskEnabled, setIsVirtualDiskEnabled] = useAtom(virtualDiskEnabledAtom);
 
   // Media only works with the Virtual Disk on. Settings keeps the atom current
   // after that; this is the first read.
   useEffect(() => {
-    if (!isAdmin) return;
+    if (!canReadDevices) return;
     getVirtualDevice()
       .then((rsp) => {
         if (rsp.code === 0) setIsVirtualDiskEnabled(rsp.data.disk.enabled);
@@ -75,7 +77,7 @@ export const Menu = () => {
       .catch(() => {
         // Unknown leaves Media showing, as before this check existed.
       });
-  }, [isAdmin, setIsVirtualDiskEnabled]);
+  }, [canReadDevices, setIsVirtualDiskEnabled]);
 
   const menuDisabledItems = useAtomValue(menuDisabledItemsAtom);
   const menuCloseSignal = useAtomValue(menuCloseSignalAtom);
@@ -183,12 +185,12 @@ export const Menu = () => {
       <RoomMic />
     </MenuBoundary>
   );
-  const media = isAdmin && isEnabled('media') && isVirtualDiskEnabled !== false && (
+  const media = can('library.read') && isEnabled('media') && isVirtualDiskEnabled !== false && (
     <MenuBoundary key="media" name="media">
       <Media />
     </MenuBoundary>
   );
-  const terminal = isAdmin && isEnabled('terminal') && (
+  const terminal = can('terminal') && isEnabled('terminal') && (
     <MenuBoundary key="terminal" name="terminal">
       <Terminal />
     </MenuBoundary>
@@ -196,22 +198,22 @@ export const Menu = () => {
 
   // The Tools menu shows the entries this account may use and has not hidden,
   // and leaves the bar when none is left.
-  const script = isAdmin && isEnabled('script') && (
+  const script = can('terminal') && isEnabled('script') && (
     <MenuBoundary name="script">
       <Script />
     </MenuBoundary>
   );
-  const wol = isEnabled('wol') && (
+  const wol = can('power') && isEnabled('wol') && (
     <MenuBoundary name="wol">
       <Wol />
     </MenuBoundary>
   );
-  const picoclaw = isAdmin && isEnabled('picoclaw') && (
+  const picoclaw = can('ai') && isEnabled('picoclaw') && (
     <MenuBoundary name="picoclaw">
       <Picoclaw />
     </MenuBoundary>
   );
-  const tools = !isViewer && isEnabled('tools') && (script || wol || picoclaw) && (
+  const tools = isEnabled('tools') && (script || wol || picoclaw) && (
     <MenuBoundary key="tools" name="tools">
       <Tools>
         {script}
@@ -221,18 +223,19 @@ export const Menu = () => {
     </MenuBoundary>
   );
 
-  const power = !isViewer && isEnabled('power') && (
+  const power = can('power') && isEnabled('power') && (
     <MenuBoundary key="power" name="power">
       <Power />
     </MenuBoundary>
   );
-  const settings = isViewer ? (
-    <SignOut key="sign-out" />
-  ) : (
-    <MenuBoundary key="settings" name="settings">
-      <Settings />
-    </MenuBoundary>
-  );
+  const settings =
+    account.role === 'viewer' ? (
+      <SignOut key="sign-out" />
+    ) : (
+      <MenuBoundary key="settings" name="settings">
+        <Settings />
+      </MenuBoundary>
+    );
   const fullscreen = isEnabled('fullscreen') && (
     <MenuBoundary key="fullscreen" name="fullscreen">
       <Fullscreen />

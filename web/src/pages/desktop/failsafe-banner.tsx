@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { AlertTriangleIcon, LoaderCircleIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
 import { describeFailure } from '@/lib/feedback.ts';
+import { useCan } from '@/hooks/useCan.ts';
 
 // The shape of GET /api/vm/failsafe. Only what the banner reads.
 type FailsafeExit = { uptime: number; reason: string; excerpt: string };
@@ -21,8 +21,7 @@ const reloadAfterMs = 8000;
 // terminal. An admin can try video again; a reboot does the same.
 export const FailsafeBanner = () => {
   const { t } = useTranslation();
-  const { account } = useAuth();
-  const isAdmin = account.role === 'admin';
+  const canRetry = useCan()('device');
 
   const [state, setState] = useState<FailsafeState | null>(null);
   const [showLog, setShowLog] = useState(false);
@@ -96,7 +95,7 @@ export const FailsafeBanner = () => {
 
       {errMsg && <p className="text-xs text-red-400">{errMsg}</p>}
 
-      {isAdmin && (
+      {canRetry && (
         <div className="flex justify-end">
           <button
             type="button"

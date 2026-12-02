@@ -49,6 +49,7 @@ export const SERVER_FEATURES = [
   'status-bar', // GET /api/stream/info (status bar source line)
   'stun-server', // /api/network/webrtc/stun (Settings > Network > STUN server)
   'ui-update', // /api/ui: separate UI packages (Settings > Update)
+  'user-grants', // /api/auth/grants and grants on /api/auth/users (Settings > Account > Users: permissions)
   'video-clock', // /api/vm/video-clock (Settings > Performance > Video clocks; mainline kernel only)
   'webrtc-clock', // the clock event on the WebRTC signalling socket (status bar latency)
   'webrtc-port-forward', // /api/network/webrtc (Settings > Network > WebRTC)

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { message, Tooltip } from 'antd';
 import { CctvIcon, LoaderCircleIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import * as api from '@/api/dashcam.ts';
 import type { DashcamPending, DashcamState } from '@/api/dashcam.ts';
 import { describeFailure } from '@/lib/feedback.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
 const rowClass =
@@ -22,7 +22,7 @@ function secondsUntil(pending: DashcamPending) {
 // viewer, whom the server refuses.
 export const DashcamSave = () => {
   const { t } = useTranslation();
-  const isViewer = useAuth().account.role === 'viewer';
+  const isViewer = !useCan()('console.control');
   const hasDashcam = useServerFeature('dashcam') === true;
   const [state, setState] = useState<DashcamState | null>(null);
   const [isSaving, setIsSaving] = useState(false);

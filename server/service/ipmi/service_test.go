@@ -398,6 +398,22 @@ func TestAChangedOrRemovedAccountEndsItsSession(t *testing.T) {
 	}
 }
 
+func TestLosingThePowerGrantEndsTheSession(t *testing.T) {
+	env := newTestEnv(t)
+	c := dial(t, env.service)
+	c.login(3, userName, userIPMI, privUser|lookupNameOnly)
+	none := []authn.Grant{}
+	if _, err := env.accounts.Update(adminName, userName, authn.UserPatch{Grants: &none}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.command(netFnApp, cmdGetDeviceID, nil); !errors.Is(err, errNoAnswer) {
+		t.Fatalf("a session outlived the power grant: %v", err)
+	}
+	if user, _, _ := env.service.ipmiUser(userName); user != nil {
+		t.Fatal("a user without the power grant can log in")
+	}
+}
+
 func TestTurningTheServiceOffClosesTheSocket(t *testing.T) {
 	env := newTestEnv(t)
 	env.service.Stop()

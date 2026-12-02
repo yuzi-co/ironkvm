@@ -1,3 +1,4 @@
+import type { Grant } from '@/lib/grants.ts';
 import { http } from '@/lib/http';
 import type { UserRole } from '@/lib/roles.ts';
 
@@ -6,14 +7,18 @@ export type { UserRole };
 export type Account = {
   username: string;
   role: UserRole;
+  // What the account may do.
+  grants: Grant[];
   // Whether a password change also sets the root password (SSH, console).
   systemAccount?: boolean;
   // Whether the web login asks this account for a TOTP code.
   totpEnabled?: boolean;
 };
 
-export type User = Account & {
+export type User = Omit<Account, 'grants'> & {
   enabled: boolean;
+  // What the account holds as a user; undefined from a server without grants.
+  grants?: string[];
   systemAccount?: boolean;
   // Whether a single sign-on has linked the account to an account at the
   // identity provider. Later sign-ins must come from that provider account.
@@ -208,11 +213,19 @@ export function getUsers() {
   return http.get('/api/auth/users');
 }
 
+// What an account can be granted: the server's catalog.
+export function getGrants() {
+  return http.get('/api/auth/grants');
+}
+
 export function createUser(username: string, password: string, role: UserRole) {
   return http.post('/api/auth/users', { username, password, role });
 }
 
-export function updateUser(username: string, data: Partial<Pick<User, 'role' | 'enabled'>>) {
+export function updateUser(
+  username: string,
+  data: Partial<Pick<User, 'role' | 'enabled' | 'grants'>>
+) {
   return http.request({
     method: 'put',
     url: `/api/auth/users/${encodeURIComponent(username)}`,

@@ -18,6 +18,8 @@ type LoginRsp struct {
 type GetAccountRsp struct {
 	Username string `json:"username"`
 	Role     string `json:"role"`
+	// Grants is what the account may do: every grant for an administrator.
+	Grants []string `json:"grants"`
 	// SystemAccount is true for the device owner, whose password change also
 	// sets the root password used by SSH and the console.
 	SystemAccount bool `json:"systemAccount"`
@@ -35,11 +37,14 @@ type IsPasswordUpdatedRsp struct {
 }
 
 type UserInfo struct {
-	Username      string `json:"username"`
-	Role          string `json:"role"`
-	Enabled       bool   `json:"enabled"`
-	SystemAccount bool   `json:"systemAccount,omitempty"`
-	TOTPEnabled   bool   `json:"totpEnabled,omitempty"`
+	Username string `json:"username"`
+	Role     string `json:"role"`
+	// Grants is what the account holds as a user. An administrator or a viewer
+	// keeps them for when the account is a user again.
+	Grants        []string `json:"grants"`
+	Enabled       bool     `json:"enabled"`
+	SystemAccount bool     `json:"systemAccount,omitempty"`
+	TOTPEnabled   bool     `json:"totpEnabled,omitempty"`
 	// OIDCLinked is set when the account is linked to an account at the
 	// identity provider the settings name. A link under another issuer does
 	// not count: a single sign-on treats it as no link.
@@ -54,11 +59,16 @@ type CreateUserReq struct {
 	Username string `json:"username" validate:"required"`
 	Password string `json:"password" validate:"required"`
 	Role     string `json:"role" validate:"required"`
+	// Grants is what the account may do as a user. Without it, the account
+	// gets the default grants.
+	Grants *[]string `json:"grants"`
 }
 
 type UpdateUserReq struct {
 	Role    *string `json:"role"`
 	Enabled *bool   `json:"enabled"`
+	// Grants replaces the account's grants.
+	Grants *[]string `json:"grants"`
 }
 
 type CreateAPIKeyReq struct {

@@ -89,8 +89,8 @@ func (s *Service) authenticate(c *gin.Context) {
 func (s *Service) tokenPrincipal(token string) (principal, bool) {
 	if sess, ok := s.sessions.byToken(token); ok {
 		user, err := s.deps.Accounts.ValidateToken(sess.username, sess.tokenVersion)
-		if err == nil && user.Role == authn.RoleViewer {
-			err = errors.New("view-only account")
+		if err == nil && !user.Can(authn.GrantPower) {
+			err = errors.New("account without power control")
 		}
 		if err != nil {
 			s.sessions.remove(sess.id)
@@ -104,7 +104,7 @@ func (s *Service) tokenPrincipal(token string) (principal, bool) {
 		return principal{}, false
 	}
 	user, err := s.deps.Accounts.Get(username)
-	if err != nil || !user.Enabled || user.Role == authn.RoleViewer {
+	if err != nil || !user.Enabled || !user.Can(authn.GrantPower) {
 		return principal{}, false
 	}
 	return principal{username: user.Username, admin: user.Role == authn.RoleAdmin}, true
@@ -123,7 +123,7 @@ func (s *Service) checkPassword(c *gin.Context, username, password string) (*aut
 	// is now, skip the bcrypt. They skip the count of checks in flight too,
 	// so a client sending many requests at once with the right password is
 	// not refused for it.
-	if user, err := s.deps.Accounts.Get(username); err == nil && user.Enabled && user.Role != authn.RoleViewer && s.credentials.has(user, password) {
+	if user, err := s.deps.Accounts.Get(username); err == nil && user.Enabled && user.Can(authn.GrantPower) && s.credentials.has(user, password) {
 		return user, true
 	}
 
@@ -156,9 +156,9 @@ func (s *Service) checkPassword(c *gin.Context, username, password string) (*aut
 		return nil, false
 	}
 
-	// Redfish reaches the power controls, which a view-only account must not
-	// have. Answered like a wrong password.
-	if user.Role == authn.RoleViewer {
+	// Redfish reaches the power controls, so it takes the power grant. Answered
+	// like a wrong password.
+	if !user.Can(authn.GrantPower) {
 		unauthorized(c)
 		return nil, false
 	}

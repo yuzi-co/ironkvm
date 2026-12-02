@@ -74,17 +74,24 @@ func ViewerMayReach(method, route string) bool {
 	return ok
 }
 
-// allowByRole ends the request with 403 when the principal is a viewer and the
-// route is not one a viewer may reach. It reports whether the request goes on.
+// allowByRole ends the request with 403 when the route is not one the principal
+// may reach: for a viewer, one of viewerRoutes; for a user, also one a grant of
+// the account opens. It reports whether the request goes on.
 func allowByRole(c *gin.Context, principal Principal) bool {
-	if principal.Role != authn.RoleViewer {
+	switch principal.Role {
+	case authn.RoleAdmin:
 		return true
+	case authn.RoleUser:
+		if userMayReach(principal, c.Request.Method, c.FullPath()) {
+			return true
+		}
+	default:
+		if ViewerMayReach(c.Request.Method, c.FullPath()) {
+			return true
+		}
 	}
-	if ViewerMayReach(c.Request.Method, c.FullPath()) {
-		return true
-	}
-	log.Debugf("view-only %s refused %s %s", principal.Username, c.Request.Method, c.FullPath())
-	// Left on the request so the audit log names the viewer who tried.
+	log.Debugf("%s %s refused %s %s", principal.Role, principal.Username, c.Request.Method, c.FullPath())
+	// Left on the request so the audit log names the account that tried.
 	c.Set(principalContextKey, principal)
 	c.JSON(http.StatusForbidden, "forbidden")
 	c.Abort()

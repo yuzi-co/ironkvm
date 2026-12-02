@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Button, message } from 'antd';
 import { useAtomValue, useSetAtom } from 'jotai';
 import { PowerIcon } from 'lucide-react';
@@ -14,6 +13,7 @@ import {
   pendingPowerConfirmationsAtom,
   refreshPowerConfirmations
 } from '@/jotai/power-confirm.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
 import { pressKeys, secondsLeft, visiblePresses } from './model.ts';
@@ -22,12 +22,12 @@ import { pressKeys, secondsLeft, visiblePresses } from './model.ts';
 // asked for, which the server holds until a person confirms one here. The
 // chat panel shows them inline while it is open; otherwise they float over
 // the desktop, since the user may be talking to the agent through another
-// channel, such as Telegram, that cannot confirm a press. Only the roles that
-// may press power see them; a viewer never does.
+// channel, such as Telegram, that cannot confirm a press. Only an account
+// that may press power sees them.
 export const PowerConfirmPrompt = ({ inline = false }: { inline?: boolean }) => {
-  const role = useAuth().account.role;
+  const canPress = useCan()('power');
   const supported = useServerFeature('agent-power-confirm');
-  if (role === 'viewer' || supported !== true) return null;
+  if (!canPress || supported !== true) return null;
   return <PendingPresses inline={inline} />;
 };
 

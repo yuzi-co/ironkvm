@@ -32,6 +32,8 @@ import {
 type FilesModalProps = {
   // The image to browse, by its path under /data; '' keeps the dialog closed.
   image: string;
+  // Whether the account may change what the library holds.
+  canWrite: boolean;
   onClose: () => void;
 };
 
@@ -50,7 +52,7 @@ function pickedFiles(list: FileList | null): PickedFile<File>[] {
 // find. It opens read-only. Changes need the switch, and the server allows
 // them only while no drive serves the image, since the host and the board
 // writing one filesystem corrupts it.
-export const FilesModal = ({ image, onClose }: FilesModalProps) => {
+export const FilesModal = ({ image, canWrite, onClose }: FilesModalProps) => {
   const { t } = useTranslation();
   const [notify, contextHolder] = notification.useNotification();
   const open = image !== '';
@@ -111,7 +113,7 @@ export const FilesModal = ({ image, onClose }: FilesModalProps) => {
     if (open) load('/');
   }, [open, load]);
 
-  const writable = !!listing?.writable;
+  const writable = canWrite && !!listing?.writable;
   const canChange = editing && writable && uploadPercent < 0;
 
   function readOnlyReason() {

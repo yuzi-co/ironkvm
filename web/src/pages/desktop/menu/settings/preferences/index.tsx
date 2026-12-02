@@ -1,6 +1,7 @@
-import { useAuth } from '@/contexts/auth.ts';
 import { Divider } from 'antd';
 import { useTranslation } from 'react-i18next';
+
+import { useCan } from '@/hooks/useCan.ts';
 
 import { LeaderKey } from '../../keyboard/leader-key.tsx';
 import { MenuAction } from '../components/menu-action.tsx';
@@ -18,7 +19,7 @@ import { WebTitle } from './web-title.tsx';
 // another machine, or a title change to stay local.
 export const Preferences = () => {
   const { t } = useTranslation();
-  const { account } = useAuth();
+  const canSetUp = useCan()('device');
 
   return (
     <>
@@ -36,7 +37,7 @@ export const Preferences = () => {
       <KeyboardLedStatusSetting />
       <MenuIcons />
 
-      {account.role === 'admin' && (
+      {canSetUp && (
         <>
           <Divider className="opacity-50" style={{ margin: '32px 0' }} />
 

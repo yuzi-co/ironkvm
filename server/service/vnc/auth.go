@@ -216,9 +216,9 @@ func (s *session) checkPassword(username, password string) error {
 	}
 	check.Succeeded()
 
-	// VNC carries the keyboard and mouse, which a view-only account must not
-	// have. Answered like a wrong password.
-	if user.Role == authn.RoleViewer {
+	// VNC carries the keyboard and mouse, so it takes the console control
+	// grant. Answered like a wrong password.
+	if !user.Can(authn.GrantConsoleControl) {
 		return errAuthFailed
 	}
 

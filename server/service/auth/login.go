@@ -123,9 +123,16 @@ func (s *Service) GetAccount(c *gin.Context) {
 	// An account that cannot be read reports false for both, the answers
 	// that promise less.
 	user, err := authn.DefaultStore.Get(principal.Username)
+	grants := []string{}
+	for _, info := range authn.GrantCatalog() {
+		if principal.Can(info.ID) {
+			grants = append(grants, string(info.ID))
+		}
+	}
 	rsp.OkRspWithData(c, &proto.GetAccountRsp{
 		Username:      principal.Username,
 		Role:          string(principal.Role),
+		Grants:        grants,
 		SystemAccount: err == nil && isSystemPasswordOwner(user),
 		TOTPEnabled:   err == nil && user.TOTPEnabled(),
 	})

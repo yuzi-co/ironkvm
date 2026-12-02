@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Splitter } from 'antd';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { LoaderCircleIcon } from 'lucide-react';
@@ -25,6 +24,7 @@ import {
   videoModeAtom,
   viewOnlyAtom
 } from '@/jotai/screen.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { useMediaQuery } from '@/hooks/useMediaQuery.ts';
 import { OverlayBoundary, PanelBoundary } from '@/components/error-boundary';
 import { Head } from '@/components/head.tsx';
@@ -122,7 +122,8 @@ function videoModeForBoard(active: string, boardType: unknown) {
 
 export const Desktop = () => {
   const { t } = useTranslation();
-  const isViewer = useAuth().account.role === 'viewer';
+  // An account without console control may only watch, like a viewer.
+  const isViewer = !useCan()('console.control');
   const setViewOnlyAtom = useSetAtom(viewOnlyAtom);
   const isBigScreen = useMediaQuery({ minWidth: 850 });
   const [activeVideoMode] = useState(getVideoMode);

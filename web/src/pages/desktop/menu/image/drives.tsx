@@ -14,6 +14,8 @@ import { CD_MAX_BYTES, driveWarnings } from './warnings.ts';
 
 type DrivesProps = {
   drives: api.Drive[];
+  // Whether the account may change what the drives hold.
+  canAttach: boolean;
   diskRo: boolean;
   setDiskRo: (ro: boolean) => void;
   // Images served from a URL, which a drive shows by their nbd device.
@@ -33,6 +35,7 @@ function driveLabel(file: string, urlMounts: UrlMount[]) {
 // and the read-only switch that the next disk insert uses.
 export const Drives = ({
   drives,
+  canAttach,
   diskRo,
   setDiskRo,
   urlMounts = [],
@@ -93,7 +96,7 @@ export const Drives = ({
                       <Switch
                         size="small"
                         checked={diskRo}
-                        disabled={!!drive.file}
+                        disabled={!canAttach || !!drive.file}
                         onChange={setDiskRo}
                       />
                     </div>
@@ -102,7 +105,7 @@ export const Drives = ({
 
                 <Button
                   size="small"
-                  disabled={!drive.file}
+                  disabled={!canAttach || !drive.file}
                   loading={ejecting === drive.id}
                   onClick={() => eject(drive.id)}
                 >

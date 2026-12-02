@@ -38,6 +38,7 @@ func authRouter(r *gin.Engine) {
 		middleware.CheckToken(),
 		middleware.RequireRole(authn.RoleAdmin),
 	)
+	admin.GET("/auth/grants", service.ListGrants) // what an account can be granted
 	admin.GET("/auth/users", service.ListUsers)
 	admin.POST("/auth/users", service.CreateUser)
 	admin.PUT("/auth/users/:username", service.UpdateUser)

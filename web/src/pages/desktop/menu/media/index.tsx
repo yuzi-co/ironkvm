@@ -10,6 +10,7 @@ import * as ventoyApi from '@/api/ventoy.ts';
 import type { VentoyStatus } from '@/api/ventoy.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
 import { menuCloseSignalAtom, settingsOpenRequestAtom } from '@/jotai/settings.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { useKeyboardLock } from '@/hooks/useKeyboardLock.ts';
 import { useStableCallback } from '@/hooks/useStableCallback.ts';
 import { MenuItem } from '@/components/menu-item.tsx';
@@ -42,6 +43,10 @@ export const Media = () => {
   const { t } = useTranslation();
   const requestSettings = useSetAtom(settingsOpenRequestAtom);
   const requestMenuClose = useSetAtom(menuCloseSignalAtom);
+
+  const can = useCan();
+  const canAttach = can('medium.attach');
+  const canWrite = can('library.write');
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isTipsOpen, setIsTipsOpen] = useState(false);
@@ -193,6 +198,7 @@ export const Media = () => {
         <span className={heading}>{t('menu.mediaMounted')}</span>
         <Drives
           drives={drives}
+          canAttach={canAttach}
           diskRo={diskRo}
           setDiskRo={setDiskRo}
           urlMounts={urlMedia?.mounts}
@@ -205,15 +211,17 @@ export const Media = () => {
         <Images
           isOpen={isMenuOpen}
           drives={drives}
+          canAttach={canAttach}
+          canWrite={canWrite}
           diskRo={diskRo}
           inUse={ventoyInUse}
           onImagesChanged={setImages}
           onDrivesChanged={refreshDrives}
           onBrowse={openFiles}
         />
-        <NewImageButton onClick={openCreate} />
+        {canWrite && <NewImageButton onClick={openCreate} />}
         {/* Ventoy shows once it is installed; Settings sets it up. */}
-        {ventoyUsable(ventoy) && (
+        {canAttach && canWrite && ventoyUsable(ventoy) && (
           <Ventoy
             status={ventoy}
             images={images}
@@ -221,20 +229,24 @@ export const Media = () => {
             onDrivesChanged={refreshDrives}
           />
         )}
-        <AddImage transfer={transfer} />
-        <UrlMount status={urlMedia} onChanged={refreshDrives} />
+        {canWrite && <AddImage transfer={transfer} />}
+        {canAttach && <UrlMount status={urlMedia} onChanged={refreshDrives} />}
       </div>
 
-      <Divider style={{ margin: '4px 0 6px 0' }} />
-      <Button
-        type="link"
-        size="small"
-        className="self-start px-1 text-neutral-400"
-        icon={<SettingsIcon size={14} />}
-        onClick={openMediaSettings}
-      >
-        {t('menu.mediaSettings')}
-      </Button>
+      {canWrite && (
+        <>
+          <Divider style={{ margin: '4px 0 6px 0' }} />
+          <Button
+            type="link"
+            size="small"
+            className="self-start px-1 text-neutral-400"
+            icon={<SettingsIcon size={14} />}
+            onClick={openMediaSettings}
+          >
+            {t('menu.mediaSettings')}
+          </Button>
+        </>
+      )}
     </div>
   );
 
@@ -242,7 +254,12 @@ export const Media = () => {
     <>
       <MenuItem title={title} icon={icon} content={content} onOpenChange={handleOpenChange} />
       <TipsModal open={isTipsOpen} onClose={() => setIsTipsOpen(false)} />
-      <FilesModal key={browsing} image={browsing} onClose={() => setBrowsing('')} />
+      <FilesModal
+        key={browsing}
+        image={browsing}
+        canWrite={canWrite}
+        onClose={() => setBrowsing('')}
+      />
       <NewImageModal
         key={createKey}
         open={isCreateOpen}

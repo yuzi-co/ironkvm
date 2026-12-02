@@ -345,3 +345,28 @@ func TestAViewOnlyAccountIsRefusedEverywhere(t *testing.T) {
 	w := h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", basic("guest", "valid-password"))
 	expectError(t, w, http.StatusUnauthorized, "NoValidSession")
 }
+
+func TestAUserWithoutThePowerGrantIsRefusedEverywhere(t *testing.T) {
+	h := withProbe(newHarness(t))
+	if err := h.accounts.CreateWithGrants("carol", "valid-password", authn.RoleUser, []authn.Grant{authn.GrantConsoleControl}); err != nil {
+		t.Fatal(err)
+	}
+	creds := basic("carol", "valid-password")
+	w := h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", creds)
+	expectError(t, w, http.StatusUnauthorized, "NoValidSession")
+
+	// Cached credentials do not outlive the grant.
+	power := []authn.Grant{authn.GrantPower}
+	if _, err := h.accounts.Update("admin", "carol", authn.UserPatch{Grants: &power}); err != nil {
+		t.Fatal(err)
+	}
+	if w = h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", creds); w.Code != http.StatusOK {
+		t.Fatalf("with power: status %d", w.Code)
+	}
+	none := []authn.Grant{}
+	if _, err := h.accounts.Update("admin", "carol", authn.UserPatch{Grants: &none}); err != nil {
+		t.Fatal(err)
+	}
+	w = h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", creds)
+	expectError(t, w, http.StatusUnauthorized, "NoValidSession")
+}

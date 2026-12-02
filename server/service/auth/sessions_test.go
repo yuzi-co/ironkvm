@@ -58,20 +58,20 @@ func newSessionsFixture(t *testing.T) *sessionsFixture {
 	router := gin.New()
 	router.POST("/login", service.Login)
 	api := router.Group("/").Use(middleware.CheckToken())
-	api.GET("/account", service.GetAccount)
-	api.POST("/logout", service.Logout)
-	api.POST("/password", service.ChangePassword)
+	api.GET("/api/auth/account", service.GetAccount)
+	api.POST("/api/auth/logout", service.Logout)
+	api.POST("/api/auth/password", service.ChangePassword)
 	session := router.Group("/").Use(middleware.CheckSession())
-	session.GET("/sessions", service.ListSessions)
-	session.DELETE("/sessions/:id", service.RevokeSession)
-	session.POST("/sessions/revoke-others", service.RevokeOtherSessions)
-	session.POST("/totp/disable", service.DisableTOTP)
+	session.GET("/api/auth/sessions", service.ListSessions)
+	session.DELETE("/api/auth/sessions/:id", service.RevokeSession)
+	session.POST("/api/auth/sessions/revoke-others", service.RevokeOtherSessions)
+	session.POST("/api/auth/totp/disable", service.DisableTOTP)
 	admin := router.Group("/").Use(middleware.CheckToken(), middleware.RequireRole(authn.RoleAdmin))
-	admin.DELETE("/users/:username", service.DeleteUser)
-	admin.POST("/users/:username/password", service.ChangeUserPassword)
+	admin.DELETE("/api/auth/users/:username", service.DeleteUser)
+	admin.POST("/api/auth/users/:username/password", service.ChangeUserPassword)
 	adminSession := router.Group("/").Use(middleware.CheckSession(), middleware.RequireRole(authn.RoleAdmin))
-	adminSession.GET("/sessions/all", service.ListAllSessions)
-	adminSession.DELETE("/users/:username/totp", service.ResetUserTOTP)
+	adminSession.GET("/api/auth/sessions/all", service.ListAllSessions)
+	adminSession.DELETE("/api/auth/users/:username/totp", service.ResetUserTOTP)
 
 	return &sessionsFixture{t: t, store: store, router: router}
 }
@@ -86,7 +86,7 @@ func (f *sessionsFixture) login(username string) *http.Cookie {
 }
 
 func (f *sessionsFixture) status(cookie *http.Cookie) int {
-	return requestJSON(f.router, http.MethodGet, "/account", nil, cookie)
+	return requestJSON(f.router, http.MethodGet, "/api/auth/account", nil, cookie)
 }
 
 // call makes a request and decodes the reply's code and data.
@@ -136,7 +136,7 @@ func TestUserListsAndRevokesOnlyTheirOwnSessions(t *testing.T) {
 	alice2 := f.login("alice")
 	bob := f.login("bob")
 
-	mine := f.list("/sessions", alice1)
+	mine := f.list("/api/auth/sessions", alice1)
 	if len(mine) != 2 {
 		t.Fatalf("alice sees %d sessions: %+v", len(mine), mine)
 	}
@@ -149,24 +149,24 @@ func TestUserListsAndRevokesOnlyTheirOwnSessions(t *testing.T) {
 		}
 	}
 	current := currentOf(t, mine)
-	alice2ID := currentOf(t, f.list("/sessions", alice2)).ID
+	alice2ID := currentOf(t, f.list("/api/auth/sessions", alice2)).ID
 	if current.ID == alice2ID {
 		t.Fatal("both sessions are marked current")
 	}
-	bobID := currentOf(t, f.list("/sessions", bob)).ID
+	bobID := currentOf(t, f.list("/api/auth/sessions", bob)).ID
 
 	// Another user's session reads as one that does not exist, and stays.
-	if _, code, _ := f.call(http.MethodDelete, "/sessions/"+bobID, alice1, nil); code == 0 {
+	if _, code, _ := f.call(http.MethodDelete, "/api/auth/sessions/"+bobID, alice1, nil); code == 0 {
 		t.Fatal("alice revoked bob's session")
 	}
 	if f.status(bob) != http.StatusOK {
 		t.Fatal("bob's session ended")
 	}
-	if status, _, _ := f.call(http.MethodGet, "/sessions/all", alice1, nil); status != http.StatusForbidden {
+	if status, _, _ := f.call(http.MethodGet, "/api/auth/sessions/all", alice1, nil); status != http.StatusForbidden {
 		t.Fatalf("alice listing everyone = %d", status)
 	}
 
-	if _, code, _ := f.call(http.MethodDelete, "/sessions/"+alice2ID, alice1, nil); code != 0 {
+	if _, code, _ := f.call(http.MethodDelete, "/api/auth/sessions/"+alice2ID, alice1, nil); code != 0 {
 		t.Fatalf("revoke own session code = %d", code)
 	}
 	if f.status(alice2) != http.StatusUnauthorized {
@@ -181,9 +181,9 @@ func TestAdminListsAndRevokesEveryonesSessions(t *testing.T) {
 	f := newSessionsFixture(t)
 	admin := f.login("admin")
 	bob := f.login("bob")
-	bobID := currentOf(t, f.list("/sessions", bob)).ID
+	bobID := currentOf(t, f.list("/api/auth/sessions", bob)).ID
 
-	all := f.list("/sessions/all", admin)
+	all := f.list("/api/auth/sessions/all", admin)
 	users := map[string]bool{}
 	for _, s := range all {
 		users[s.Username] = true
@@ -192,7 +192,7 @@ func TestAdminListsAndRevokesEveryonesSessions(t *testing.T) {
 		t.Fatalf("admin sees %+v", all)
 	}
 
-	if _, code, _ := f.call(http.MethodDelete, "/sessions/"+bobID, admin, nil); code != 0 {
+	if _, code, _ := f.call(http.MethodDelete, "/api/auth/sessions/"+bobID, admin, nil); code != 0 {
 		t.Fatalf("admin revoke code = %d", code)
 	}
 	if f.status(bob) != http.StatusUnauthorized {
@@ -206,13 +206,13 @@ func TestRevokeOtherSessionsKeepsTheCaller(t *testing.T) {
 	other := f.login("alice")
 	bob := f.login("bob")
 
-	if _, code, _ := f.call(http.MethodPost, "/sessions/revoke-others", keep, nil); code != 0 {
+	if _, code, _ := f.call(http.MethodPost, "/api/auth/sessions/revoke-others", keep, nil); code != 0 {
 		t.Fatalf("revoke others code = %d", code)
 	}
 	if f.status(keep) != http.StatusOK || f.status(other) != http.StatusUnauthorized || f.status(bob) != http.StatusOK {
 		t.Fatalf("keep=%d other=%d bob=%d", f.status(keep), f.status(other), f.status(bob))
 	}
-	if got := f.list("/sessions", keep); len(got) != 1 {
+	if got := f.list("/api/auth/sessions", keep); len(got) != 1 {
 		t.Fatalf("sessions left: %+v", got)
 	}
 }
@@ -223,7 +223,7 @@ func TestLogoutEndsOnlyThisSession(t *testing.T) {
 	f := newSessionsFixture(t)
 	here := f.login("alice")
 	there := f.login("alice")
-	if code := requestJSON(f.router, http.MethodPost, "/logout", nil, here); code != http.StatusOK {
+	if code := requestJSON(f.router, http.MethodPost, "/api/auth/logout", nil, here); code != http.StatusOK {
 		t.Fatalf("logout status = %d", code)
 	}
 	if f.status(here) != http.StatusUnauthorized {
@@ -240,13 +240,13 @@ func TestAccountChangesRevokeTheUsersSessions(t *testing.T) {
 		admin := f.login("admin")
 		alice := f.login("alice")
 		body := map[string]any{"password": encryptForRequest("another-password")}
-		if _, code, _ := f.call(http.MethodPost, "/users/alice/password", admin, body); code != 0 {
+		if _, code, _ := f.call(http.MethodPost, "/api/auth/users/alice/password", admin, body); code != 0 {
 			t.Fatalf("reset code = %d", code)
 		}
 		if f.status(alice) != http.StatusUnauthorized {
 			t.Fatal("alice's session survived the reset")
 		}
-		for _, s := range f.list("/sessions/all", admin) {
+		for _, s := range f.list("/api/auth/sessions/all", admin) {
 			if s.Username == "alice" {
 				t.Fatalf("alice's session is still listed: %+v", s)
 			}
@@ -260,7 +260,7 @@ func TestAccountChangesRevokeTheUsersSessions(t *testing.T) {
 		if _, err := f.store.SetTOTP("alice", "sealed", nil); err != nil {
 			t.Fatal(err)
 		}
-		if _, code, _ := f.call(http.MethodDelete, "/users/alice/totp", admin, nil); code != 0 {
+		if _, code, _ := f.call(http.MethodDelete, "/api/auth/users/alice/totp", admin, nil); code != 0 {
 			t.Fatalf("reset code = %d", code)
 		}
 		if f.status(alice) != http.StatusUnauthorized {
@@ -279,7 +279,7 @@ func TestAccountChangesRevokeTheUsersSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 		body := map[string]any{"password": encryptForRequest("alice-password")}
-		if _, code, _ := f.call(http.MethodPost, "/totp/disable", here, body); code != 0 {
+		if _, code, _ := f.call(http.MethodPost, "/api/auth/totp/disable", here, body); code != 0 {
 			t.Fatalf("disable code = %d", code)
 		}
 		if f.status(here) != http.StatusOK {
@@ -294,10 +294,10 @@ func TestAccountChangesRevokeTheUsersSessions(t *testing.T) {
 		f := newSessionsFixture(t)
 		admin := f.login("admin")
 		f.login("alice")
-		if _, code, _ := f.call(http.MethodDelete, "/users/alice", admin, nil); code != 0 {
+		if _, code, _ := f.call(http.MethodDelete, "/api/auth/users/alice", admin, nil); code != 0 {
 			t.Fatalf("delete code = %d", code)
 		}
-		for _, s := range f.list("/sessions/all", admin) {
+		for _, s := range f.list("/api/auth/sessions/all", admin) {
 			if s.Username == "alice" {
 				t.Fatalf("a deleted user's session is listed: %+v", s)
 			}
@@ -312,7 +312,7 @@ func TestAccountChangesRevokeTheUsersSessions(t *testing.T) {
 			"currentPassword": encryptForRequest("alice-password"),
 			"password":        encryptForRequest("another-password"),
 		}
-		if _, code, _ := f.call(http.MethodPost, "/password", here, body); code != 0 {
+		if _, code, _ := f.call(http.MethodPost, "/api/auth/password", here, body); code != 0 {
 			t.Fatalf("change code = %d", code)
 		}
 		if f.status(there) != http.StatusUnauthorized {
@@ -340,7 +340,7 @@ func TestSessionAddressIgnoresForwardedHeaders(t *testing.T) {
 	if cookie == nil {
 		t.Fatal("no session cookie")
 	}
-	if got := currentOf(t, f.list("/sessions", cookie)).IP; got != "192.0.2.1" {
+	if got := currentOf(t, f.list("/api/auth/sessions", cookie)).IP; got != "192.0.2.1" {
 		t.Fatalf("recorded address %q", got)
 	}
 }

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { AlertCircle, AlertTriangle, LoaderCircleIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { rebootAndReload } from '@/lib/reboot.ts';
+import { useCan } from '@/hooks/useCan.ts';
 
 import type { IonStatus } from './model';
 
@@ -39,9 +39,8 @@ export function IonWarningBadge({ status }: { status: IonStatus | null }) {
 export function IonCriticalGate({ onContinue }: { onContinue: () => void }) {
   const { t } = useTranslation();
 
-  const { account } = useAuth();
   // Rebooting the board is an admin action on the server.
-  const isAdmin = account.role === 'admin';
+  const canReboot = useCan()('reboot');
   const [isRebooting, setIsRebooting] = useState(false);
 
   // The board stops answering the moment it reboots, so the request may never
@@ -76,7 +75,7 @@ export function IonCriticalGate({ onContinue }: { onContinue: () => void }) {
           >
             {t('ion.criticalContinue')}
           </button>
-          {isAdmin && (
+          {canReboot && (
             <button
               className="flex items-center gap-2 rounded bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-500 disabled:cursor-default disabled:bg-red-600/60"
               disabled={isRebooting}

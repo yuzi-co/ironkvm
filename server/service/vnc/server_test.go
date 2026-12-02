@@ -83,6 +83,9 @@ func (a fakeAccounts) Authenticate(username, password string) (*authn.User, bool
 		if username == "guest" {
 			role = authn.RoleViewer
 		}
+		if username == "watcher" {
+			return &authn.User{Username: username, Role: authn.RoleUser, Enabled: true, Grants: []authn.Grant{authn.GrantPower}}, true, nil
+		}
 		return &authn.User{Username: username, Role: role, Enabled: true}, true, nil
 	}
 	return nil, false, nil
@@ -177,7 +180,7 @@ func newHarness(t *testing.T, settings config.VNC) *harness {
 			h.mu.Unlock()
 			return in
 		},
-		Accounts:      fakeAccounts{"admin": "right-password", "guest": "right-password"},
+		Accounts:      fakeAccounts{"admin": "right-password", "guest": "right-password", "watcher": "right-password"},
 		Limiter:       h.limiter,
 		ClientAllowed: func(net.Addr) bool { return !h.refuse.Load() },
 		Password:      h.password,
@@ -681,17 +684,20 @@ func TestAWrongPasswordFails(t *testing.T) {
 }
 
 func TestAViewOnlyAccountCannotUseVNC(t *testing.T) {
-	// VNC carries the keyboard and the mouse.
-	h := newHarness(t, config.VNC{})
-	c := dial(t, h.addr)
-	c.securityTypes("RFB 003.008\n")
-	result, reason := c.vencrypt("guest", "right-password")
-	if result != 1 || reason != errAuthFailed.Error() {
-		t.Fatalf("SecurityResult = %d %q", result, reason)
-	}
-	expectClosed(t, c)
-	if h.srv.State().Session != nil {
-		t.Fatal("a view-only login opened a session")
+	// VNC carries the keyboard and the mouse, which neither a viewer nor a
+	// user without console control has.
+	for _, username := range []string{"guest", "watcher"} {
+		h := newHarness(t, config.VNC{})
+		c := dial(t, h.addr)
+		c.securityTypes("RFB 003.008\n")
+		result, reason := c.vencrypt(username, "right-password")
+		if result != 1 || reason != errAuthFailed.Error() {
+			t.Fatalf("%s: SecurityResult = %d %q", username, result, reason)
+		}
+		expectClosed(t, c)
+		if h.srv.State().Session != nil {
+			t.Fatalf("a login as %s opened a session", username)
+		}
 	}
 }
 

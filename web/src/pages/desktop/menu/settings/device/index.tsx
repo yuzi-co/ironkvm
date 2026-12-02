@@ -1,5 +1,8 @@
+import { useAuth } from '@/contexts/auth.ts';
 import { Divider } from 'antd';
 import { useTranslation } from 'react-i18next';
+
+import { useCan } from '@/hooks/useCan.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
 import { Section } from '../components/section.tsx';
@@ -16,36 +19,48 @@ import { VirtualDevices } from './virtual-devices.tsx';
 // devices it presents to the host, and its own front panel.
 export const Device = () => {
   const { t } = useTranslation();
+  const { account } = useAuth();
+  const can = useCan();
 
   return (
     <>
       <div className="text-base">{t('settings.device.title')}</div>
       <Divider className="opacity-50" />
 
-      <div className="flex flex-col space-y-8">
-        <Hdmi />
+      {can('device') && (
+        <div className="flex flex-col space-y-8">
+          <Hdmi />
 
-        <Edid />
-        <Divider className="opacity-50" style={{ margin: 0 }} />
+          <Edid />
+          <Divider className="opacity-50" style={{ margin: 0 }} />
 
-        <Section loose title={t('settings.device.sections.usb')}>
-          <VirtualDevices />
-          <UsbIdentity />
-        </Section>
-        <Divider className="opacity-50" style={{ margin: 0 }} />
+          <Section loose title={t('settings.device.sections.usb')}>
+            <VirtualDevices />
+            <UsbIdentity />
+          </Section>
+          <Divider className="opacity-50" style={{ margin: 0 }} />
 
-        <Section loose title={t('settings.device.sections.frontPanel')}>
-          <Oled />
-          <PowerLedSetting framed={false} />
-        </Section>
-        <Divider className="opacity-50" style={{ margin: 0 }} />
+          <Section loose title={t('settings.device.sections.frontPanel')}>
+            <Oled />
+            <PowerLedSetting framed={false} />
+          </Section>
+          {account.role === 'admin' && (
+            <>
+              <Divider className="opacity-50" style={{ margin: 0 }} />
 
-        <RoomMic />
-      </div>
+              <RoomMic />
+            </>
+          )}
+        </div>
+      )}
 
-      <Divider className="opacity-50" />
+      {can('reboot') && (
+        <>
+          <Divider className="opacity-50" />
 
-      <Reboot />
+          <Reboot />
+        </>
+      )}
     </>
   );
 };

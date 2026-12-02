@@ -44,9 +44,9 @@ func apiKeyRouter(t *testing.T) *gin.Engine {
 	router := gin.New()
 	router.POST("/login", service.Login)
 	keys := router.Group("/").Use(middleware.CheckSession())
-	keys.GET("/api-keys", service.GetAPIKeys)
-	keys.POST("/api-keys", service.CreateAPIKey)
-	keys.DELETE("/api-keys/:id", service.DeleteAPIKey)
+	keys.GET("/api/auth/api-keys", service.GetAPIKeys)
+	keys.POST("/api/auth/api-keys", service.CreateAPIKey)
+	keys.DELETE("/api/auth/api-keys/:id", service.DeleteAPIKey)
 	return router
 }
 
@@ -68,19 +68,19 @@ func TestAUserSeesAndRevokesOnlyTheirOwnKeys(t *testing.T) {
 	adminCookie := loginCookie(t, router, "admin", "admin")
 	aliceCookie := loginCookie(t, router, "alice", "alice-password")
 
-	adminKey := apiKeyCall(t, router, http.MethodPost, "/api-keys", map[string]string{"name": "prometheus"}, adminCookie).Data.ID
-	apiKeyCall(t, router, http.MethodPost, "/api-keys", map[string]string{"name": "script"}, aliceCookie)
+	adminKey := apiKeyCall(t, router, http.MethodPost, "/api/auth/api-keys", map[string]string{"name": "prometheus"}, adminCookie).Data.ID
+	apiKeyCall(t, router, http.MethodPost, "/api/auth/api-keys", map[string]string{"name": "script"}, aliceCookie)
 
-	listed := apiKeyCall(t, router, http.MethodGet, "/api-keys", nil, aliceCookie).Data.Keys
+	listed := apiKeyCall(t, router, http.MethodGet, "/api/auth/api-keys", nil, aliceCookie).Data.Keys
 	if len(listed) != 1 || listed[0].Name != "script" {
 		t.Fatalf("alice listed %+v, want only her own key", listed)
 	}
 
-	if rsp := apiKeyCall(t, router, http.MethodDelete, "/api-keys/"+adminKey, nil, aliceCookie); rsp.Code == 0 {
+	if rsp := apiKeyCall(t, router, http.MethodDelete, "/api/auth/api-keys/"+adminKey, nil, aliceCookie); rsp.Code == 0 {
 		t.Fatal("alice revoked a key that belongs to admin")
 	}
 
-	listed = apiKeyCall(t, router, http.MethodGet, "/api-keys", nil, adminCookie).Data.Keys
+	listed = apiKeyCall(t, router, http.MethodGet, "/api/auth/api-keys", nil, adminCookie).Data.Keys
 	if len(listed) != 2 {
 		t.Fatalf("admin key must survive alice's revoke; admin listed %+v", listed)
 	}
@@ -91,10 +91,10 @@ func TestAnAdministratorSeesEveryKeyWithItsOwnerAndCanRevokeIt(t *testing.T) {
 	adminCookie := loginCookie(t, router, "admin", "admin")
 	aliceCookie := loginCookie(t, router, "alice", "alice-password")
 
-	apiKeyCall(t, router, http.MethodPost, "/api-keys", map[string]string{"name": "prometheus"}, adminCookie)
-	aliceKey := apiKeyCall(t, router, http.MethodPost, "/api-keys", map[string]string{"name": "script"}, aliceCookie).Data.ID
+	apiKeyCall(t, router, http.MethodPost, "/api/auth/api-keys", map[string]string{"name": "prometheus"}, adminCookie)
+	aliceKey := apiKeyCall(t, router, http.MethodPost, "/api/auth/api-keys", map[string]string{"name": "script"}, aliceCookie).Data.ID
 
-	listed := apiKeyCall(t, router, http.MethodGet, "/api-keys", nil, adminCookie).Data.Keys
+	listed := apiKeyCall(t, router, http.MethodGet, "/api/auth/api-keys", nil, adminCookie).Data.Keys
 	owners := map[string]string{}
 	for _, key := range listed {
 		owners[key.Name] = key.Username
@@ -103,11 +103,11 @@ func TestAnAdministratorSeesEveryKeyWithItsOwnerAndCanRevokeIt(t *testing.T) {
 		t.Fatalf("admin listed %+v, want every key with its owner", listed)
 	}
 
-	if rsp := apiKeyCall(t, router, http.MethodDelete, "/api-keys/"+aliceKey, nil, adminCookie); rsp.Code != 0 {
+	if rsp := apiKeyCall(t, router, http.MethodDelete, "/api/auth/api-keys/"+aliceKey, nil, adminCookie); rsp.Code != 0 {
 		t.Fatalf("admin revoke of alice's key returned code %d", rsp.Code)
 	}
 
-	if listed := apiKeyCall(t, router, http.MethodGet, "/api-keys", nil, aliceCookie).Data.Keys; len(listed) != 0 {
+	if listed := apiKeyCall(t, router, http.MethodGet, "/api/auth/api-keys", nil, aliceCookie).Data.Keys; len(listed) != 0 {
 		t.Fatalf("alice still holds %+v after admin revoked her key", listed)
 	}
 }

@@ -34,12 +34,12 @@ func TestLoginCookieAndUserAuthorizationLifecycle(t *testing.T) {
 	router := gin.New()
 	router.POST("/login", service.Login)
 	authenticated := router.Group("/").Use(middleware.CheckToken())
-	authenticated.GET("/account", service.GetAccount)
-	authenticated.POST("/logout", service.Logout)
+	authenticated.GET("/api/auth/account", service.GetAccount)
+	authenticated.POST("/api/auth/logout", service.Logout)
 	admin := router.Group("/").Use(middleware.CheckToken(), middleware.RequireRole(authn.RoleAdmin))
-	admin.GET("/users", service.ListUsers)
-	admin.POST("/users", service.CreateUser)
-	admin.PUT("/users/:username", service.UpdateUser)
+	admin.GET("/api/auth/users", service.ListUsers)
+	admin.POST("/api/auth/users", service.CreateUser)
+	admin.PUT("/api/auth/users/:username", service.UpdateUser)
 
 	adminCookie := loginCookie(t, router, "admin", "admin")
 	if !adminCookie.HttpOnly || adminCookie.SameSite != http.SameSiteStrictMode || adminCookie.Path != "/" {
@@ -51,19 +51,19 @@ func TestLoginCookieAndUserAuthorizationLifecycle(t *testing.T) {
 		"password": encryptForRequest("valid-password"),
 		"role":     "user",
 	}
-	if code := requestJSON(router, http.MethodPost, "/users", createBody, adminCookie); code != http.StatusOK {
+	if code := requestJSON(router, http.MethodPost, "/api/auth/users", createBody, adminCookie); code != http.StatusOK {
 		t.Fatalf("create status = %d", code)
 	}
 	userCookie := loginCookie(t, router, "alice", "valid-password")
-	if code := requestJSON(router, http.MethodGet, "/users", nil, userCookie); code != http.StatusForbidden {
+	if code := requestJSON(router, http.MethodGet, "/api/auth/users", nil, userCookie); code != http.StatusForbidden {
 		t.Fatalf("user management status = %d, want 403", code)
 	}
 
 	disabled := false
-	if code := requestJSON(router, http.MethodPut, "/users/alice", map[string]any{"enabled": disabled}, adminCookie); code != http.StatusOK {
+	if code := requestJSON(router, http.MethodPut, "/api/auth/users/alice", map[string]any{"enabled": disabled}, adminCookie); code != http.StatusOK {
 		t.Fatalf("disable status = %d", code)
 	}
-	if code := requestJSON(router, http.MethodGet, "/account", nil, userCookie); code != http.StatusUnauthorized {
+	if code := requestJSON(router, http.MethodGet, "/api/auth/account", nil, userCookie); code != http.StatusUnauthorized {
 		t.Fatalf("disabled session status = %d, want 401", code)
 	}
 }
@@ -87,18 +87,18 @@ func TestLogoutDoesNotInvalidateAnotherUser(t *testing.T) {
 	router := gin.New()
 	router.POST("/login", service.Login)
 	authenticated := router.Group("/").Use(middleware.CheckToken())
-	authenticated.GET("/account", service.GetAccount)
-	authenticated.POST("/logout", service.Logout)
+	authenticated.GET("/api/auth/account", service.GetAccount)
+	authenticated.POST("/api/auth/logout", service.Logout)
 
 	aliceCookie := loginCookie(t, router, "alice", "alice-password")
 	bobCookie := loginCookie(t, router, "bob", "bob-password")
-	if code := requestJSON(router, http.MethodPost, "/logout", nil, aliceCookie); code != http.StatusOK {
+	if code := requestJSON(router, http.MethodPost, "/api/auth/logout", nil, aliceCookie); code != http.StatusOK {
 		t.Fatalf("logout status = %d", code)
 	}
-	if code := requestJSON(router, http.MethodGet, "/account", nil, aliceCookie); code != http.StatusUnauthorized {
+	if code := requestJSON(router, http.MethodGet, "/api/auth/account", nil, aliceCookie); code != http.StatusUnauthorized {
 		t.Fatalf("logged out session status = %d", code)
 	}
-	if code := requestJSON(router, http.MethodGet, "/account", nil, bobCookie); code != http.StatusOK {
+	if code := requestJSON(router, http.MethodGet, "/api/auth/account", nil, bobCookie); code != http.StatusOK {
 		t.Fatalf("other user's session status = %d", code)
 	}
 }
@@ -148,7 +148,7 @@ func TestAccountReportsWhetherPasswordChangesRoot(t *testing.T) {
 	service := NewService()
 	router := gin.New()
 	router.POST("/login", service.Login)
-	router.Group("/").Use(middleware.CheckToken()).GET("/account", service.GetAccount)
+	router.Group("/").Use(middleware.CheckToken()).GET("/api/auth/account", service.GetAccount)
 
 	for _, tc := range []struct {
 		username, password string
@@ -158,7 +158,7 @@ func TestAccountReportsWhetherPasswordChangesRoot(t *testing.T) {
 		{"bob", "bob-password", false},
 	} {
 		cookie := loginCookie(t, router, tc.username, tc.password)
-		recorder := requestJSONRecorder(router, http.MethodGet, "/account", nil, cookie)
+		recorder := requestJSONRecorder(router, http.MethodGet, "/api/auth/account", nil, cookie)
 		var body struct {
 			Data proto.GetAccountRsp `json:"data"`
 		}
@@ -187,10 +187,10 @@ func TestSelfPasswordChangeRequiresCurrentPassword(t *testing.T) {
 	router := gin.New()
 	router.POST("/login", service.Login)
 	authenticated := router.Group("/").Use(middleware.CheckToken())
-	authenticated.POST("/password", service.ChangePassword)
+	authenticated.POST("/api/auth/password", service.ChangePassword)
 	cookie := loginCookie(t, router, "alice", "alice-password")
 
-	recorder := requestJSONRecorder(router, http.MethodPost, "/password", map[string]any{
+	recorder := requestJSONRecorder(router, http.MethodPost, "/api/auth/password", map[string]any{
 		"currentPassword": encryptForRequest("wrong-password"),
 		"password":        encryptForRequest("new-password"),
 	}, cookie)
@@ -205,7 +205,7 @@ func TestSelfPasswordChangeRequiresCurrentPassword(t *testing.T) {
 		t.Fatalf("password changed without current credential: ok=%v err=%v", ok, err)
 	}
 
-	requestJSON(router, http.MethodPost, "/password", map[string]any{
+	requestJSON(router, http.MethodPost, "/api/auth/password", map[string]any{
 		"currentPassword": encryptForRequest("alice-password"),
 		"password":        encryptForRequest("new-password"),
 	}, cookie)
@@ -238,9 +238,9 @@ func TestAdministratorCannotResetDeviceOwnerPassword(t *testing.T) {
 	router := gin.New()
 	router.POST("/login", service.Login)
 	admin := router.Group("/").Use(middleware.CheckToken(), middleware.RequireRole(authn.RoleAdmin))
-	admin.POST("/users/:username/password", service.ChangeUserPassword)
+	admin.POST("/api/auth/users/:username/password", service.ChangeUserPassword)
 	cookie := loginCookie(t, router, "second-admin", "second-password")
-	requestJSON(router, http.MethodPost, "/users/admin/password", map[string]any{
+	requestJSON(router, http.MethodPost, "/api/auth/users/admin/password", map[string]any{
 		"password": encryptForRequest("new-password"),
 	}, cookie)
 

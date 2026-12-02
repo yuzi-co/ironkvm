@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Divider, Popover } from 'antd';
 import { CommandIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/hid.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 import { Recorder } from './recorder.tsx';
@@ -13,7 +13,7 @@ import type { Shortcut as ShortcutInterface } from './types.ts';
 
 export const Shortcuts = () => {
   const { t } = useTranslation();
-  const { account } = useAuth();
+  const canEdit = useCan()('device');
 
   const [isOpen, setIsOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -135,7 +135,7 @@ export const Shortcuts = () => {
 
       <Divider style={{ margin: '5px 0 5px 0' }} />
 
-      {account.role === 'admin' && (
+      {canEdit && (
         <Recorder
           shortcuts={customShortcuts}
           addShortcut={addShortcut}

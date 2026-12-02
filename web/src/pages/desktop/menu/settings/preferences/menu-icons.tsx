@@ -1,4 +1,3 @@
-import { useAuth } from '@/contexts/auth.ts';
 import { Switch } from 'antd';
 import clsx from 'clsx';
 import { useAtom } from 'jotai';
@@ -16,15 +15,27 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import type { Grant } from '@/lib/grants.ts';
 import * as ls from '@/lib/localstorage.ts';
 import { menuDisabledItemsAtom } from '@/jotai/settings.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { Robot } from '@/components/icons/robot.tsx';
 
 import { SectionHeader } from '../components/section.tsx';
 
+// The menu entries an account sees only with a grant.
+const itemGrants: Record<string, Grant> = {
+  media: 'library.read',
+  terminal: 'terminal',
+  script: 'terminal',
+  picoclaw: 'ai',
+  wol: 'power',
+  power: 'power'
+};
+
 export const MenuIcons = () => {
   const { t } = useTranslation();
-  const { account } = useAuth();
+  const can = useCan();
 
   const [menuDisabledItems, setMenuDisabledItems] = useAtom(menuDisabledItemsAtom);
 
@@ -46,10 +57,10 @@ export const MenuIcons = () => {
     { key: 'power', icon: <PowerIcon size={16} /> },
     { key: 'fullscreen', icon: <MaximizeIcon size={16} />, label: 'fullscreen.toggle' },
     { key: 'collapse', icon: <XIcon size={16} />, label: 'menu.collapse' }
-  ].filter(
-    (item) =>
-      account.role === 'admin' || !['media', 'terminal', 'script', 'picoclaw'].includes(item.key)
-  );
+  ].filter((item) => {
+    const grant = itemGrants[item.key];
+    return !grant || can(grant);
+  });
 
   function updateItems(key: string) {
     const exist = menuDisabledItems.includes(key);

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { useAtom, useAtomValue } from 'jotai';
 import { ChevronDownIcon, ChevronRightIcon, MonitorIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { updateScreen } from '@/api/vm';
 import { ScreenSettings } from '@/types';
 import { defaultScreenSettings, screenSettingsAtom, videoModeAtom } from '@/jotai/screen.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { MenuItem } from '@/components/menu-item.tsx';
 import { StatusDot, type DotTone } from '@/components/status-dot.tsx';
 
@@ -54,7 +54,7 @@ export const Screen = () => {
   const stream = useStreamState();
   // A view-only account watches what the board encodes. It cannot change the
   // encoder, so it is offered the settings of this tab alone.
-  const isViewer = useAuth().account.role === 'viewer';
+  const isViewer = !useCan()('console.control');
 
   const videoMode = useAtomValue(videoModeAtom);
   const [settings, setSettings] = useAtom(screenSettingsAtom);
@@ -104,10 +104,7 @@ export const Screen = () => {
       {/* Only a capture library that can keep the shape offers the choice;
           Sipeed's always stretches. */}
       {current.aspectSupported && (
-        <Aspect
-          aspect={current.aspect ?? aspectKeep}
-          setAspect={(aspect) => apply({ aspect })}
-        />
+        <Aspect aspect={current.aspect ?? aspectKeep} setAspect={(aspect) => apply({ aspect })} />
       )}
       <Quality quality={qualityKey(videoMode, current)} setQuality={setQuality} />
       <Fps fps={current.fps} setFps={(fps) => apply({ fps })} />

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Button, message, notification } from 'antd';
 import { useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +8,7 @@ import { resetHid } from '@/lib/hid-reset.ts';
 import { applyMouseMode } from '@/lib/mouse-mode.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
 import { mouseModeAtom } from '@/jotai/mouse.ts';
+import { useCan } from '@/hooks/useCan.ts';
 
 import { HidDeviceStatus, isAbsoluteMouseStalled } from './model.ts';
 
@@ -27,9 +27,8 @@ export const AbsoluteMouseWarning = () => {
   const { t } = useTranslation();
   const [api, contextHolder] = notification.useNotification();
   const [mouseMode, setMouseMode] = useAtom(mouseModeAtom);
-  const { account } = useAuth();
   // Resetting USB is an admin action on the server.
-  const isAdmin = account.role === 'admin';
+  const canReset = useCan()('device');
   const isOpen = useRef(false);
 
   useEffect(() => {
@@ -79,7 +78,7 @@ export const AbsoluteMouseWarning = () => {
         // mouse mode the operator chose.
         btn: (
           <div className="flex gap-2">
-            {isAdmin && <RecoverUsbButton onDone={close} />}
+            {canReset && <RecoverUsbButton onDone={close} />}
             <Button type="primary" onClick={switchToRelative}>
               {t('mouse.useRelative')}
             </Button>
@@ -109,7 +108,7 @@ export const AbsoluteMouseWarning = () => {
       cancelled = true;
       stopPoll();
     };
-  }, [mouseMode, api, t, setMouseMode, isAdmin]);
+  }, [mouseMode, api, t, setMouseMode, canReset]);
 
   return <>{contextHolder}</>;
 };

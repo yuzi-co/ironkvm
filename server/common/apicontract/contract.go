@@ -58,6 +58,7 @@ var features = []string{
 	"status-bar",          // GET /api/stream/info
 	"stun-server",         // /api/network/webrtc/stun: the STUN server, or off
 	"ui-update",           // /api/ui: separately installed UI packages
+	"user-grants",         // grants on /api/auth/users and GET /api/auth/account, GET /api/auth/grants: what a user may do
 	"video-clock",         // /api/vm/video-clock: video clock profile (mainline kernel only, see SetProbe)
 	"webrtc-clock",        // "clock" event on the WebRTC signalling socket
 	"webrtc-port-forward", // /api/network/webrtc: fixed UDP port and public address

@@ -30,6 +30,9 @@ const imageUpdatedEvent = 'nanokvm:image-updated';
 type ImagesProps = {
   isOpen: boolean;
   drives: api.Drive[];
+  // Whether the account may insert and eject, and change the library.
+  canAttach: boolean;
+  canWrite: boolean;
   diskRo: boolean;
   inUse: string[];
   onImagesChanged: (images: string[]) => void;
@@ -48,6 +51,8 @@ function defaultDrive(image: string, available: api.DriveId[]): api.DriveId {
 export const Images = ({
   isOpen,
   drives,
+  canAttach,
+  canWrite,
   diskRo,
   inUse,
   onImagesChanged,
@@ -148,7 +153,7 @@ export const Images = ({
 
   // eject the image from the drive holding it, or insert it into its target
   function insertOrEject(image: string) {
-    if (busyImage || available.length === 0) return;
+    if (!canAttach || busyImage || available.length === 0) return;
     setBusyImage(image);
 
     const loaded = loadedIn(image);
@@ -258,7 +263,8 @@ export const Images = ({
             <div
               key={image}
               className={clsx(
-                'group flex cursor-pointer items-center space-x-1 rounded px-1 py-2 select-none hover:bg-neutral-700/70',
+                'group flex items-center space-x-1 rounded px-1 py-2 select-none hover:bg-neutral-700/70',
+                canAttach && 'cursor-pointer',
                 loaded && 'text-blue-500'
               )}
               onClick={() => insertOrEject(image)}
@@ -291,7 +297,7 @@ export const Images = ({
                 </Tooltip>
               )}
 
-              {available.length > 0 && (
+              {canAttach && available.length > 0 && (
                 <Tooltip
                   title={
                     loaded
@@ -318,7 +324,12 @@ export const Images = ({
                 </Tooltip>
               )}
 
-              <div className="flex h-[24px] w-[24px] items-center justify-center rounded">
+              <div
+                className={clsx(
+                  'flex h-[24px] w-[24px] items-center justify-center rounded',
+                  !canAttach && 'hidden'
+                )}
+              >
                 {loaded ? (
                   <ArrowBigDownDashIcon
                     size={22}
@@ -374,7 +385,7 @@ export const Images = ({
                   wrapper keeps clicks on the button and in the confirmation,
                   which bubble through React's tree, from reaching the row and
                   inserting the image. */}
-              <div onClick={(e) => e.stopPropagation()}>
+              <div className={clsx(!canWrite && 'hidden')} onClick={(e) => e.stopPropagation()}>
                 <Popconfirm
                   placement="left"
                   title={t('image.attention')}

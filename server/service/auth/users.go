@@ -33,6 +33,7 @@ func (s *Service) ListUsers(c *gin.Context) {
 		result = append(result, proto.UserInfo{
 			Username:      user.Username,
 			Role:          string(user.Role),
+			Grants:        grantNames(user.Grants),
 			Enabled:       user.Enabled,
 			SystemAccount: user.SystemAccount,
 			TOTPEnabled:   user.TOTPEnabled,
@@ -54,7 +55,11 @@ func (s *Service) CreateUser(c *gin.Context) {
 		rsp.ErrRsp(c, -2, err.Error())
 		return
 	}
-	if err = authn.DefaultStore.Create(req.Username, password, authn.Role(req.Role)); err != nil {
+	var grants []authn.Grant
+	if req.Grants != nil {
+		grants = toGrants(*req.Grants)
+	}
+	if err = authn.DefaultStore.CreateWithGrants(req.Username, password, authn.Role(req.Role), grants); err != nil {
 		rsp.ErrRsp(c, -3, err.Error())
 		return
 	}
@@ -65,7 +70,7 @@ func (s *Service) CreateUser(c *gin.Context) {
 func (s *Service) UpdateUser(c *gin.Context) {
 	var req proto.UpdateUserReq
 	var rsp proto.Response
-	if err := proto.ParseFormRequest(c, &req); err != nil || (req.Role == nil && req.Enabled == nil) {
+	if err := proto.ParseFormRequest(c, &req); err != nil || (req.Role == nil && req.Enabled == nil && req.Grants == nil) {
 		rsp.ErrRsp(c, -1, "invalid parameters")
 		return
 	}
@@ -75,6 +80,10 @@ func (s *Service) UpdateUser(c *gin.Context) {
 		role := authn.Role(*req.Role)
 		patch.Role = &role
 	}
+	if req.Grants != nil {
+		grants := toGrants(*req.Grants)
+		patch.Grants = &grants
+	}
 	username := c.Param("username")
 	if _, err := authn.DefaultStore.Update(principal.Username, username, patch); err != nil {
 		rsp.ErrRsp(c, -2, err.Error())
@@ -83,6 +92,29 @@ func (s *Service) UpdateUser(c *gin.Context) {
 	middleware.RevokeUserSessions(username)
 	rsp.OkRsp(c)
 	log.Infof("user updated: %s", username)
+}
+
+// ListGrants returns the grant catalog, for the account editor.
+func (s *Service) ListGrants(c *gin.Context) {
+	var rsp proto.Response
+	rsp.OkRspWithData(c, gin.H{"grants": authn.GrantCatalog()})
+}
+
+// toGrants never returns nil, which would mean the default grants.
+func toGrants(names []string) []authn.Grant {
+	grants := make([]authn.Grant, 0, len(names))
+	for _, name := range names {
+		grants = append(grants, authn.Grant(name))
+	}
+	return grants
+}
+
+func grantNames(grants []authn.Grant) []string {
+	names := make([]string, 0, len(grants))
+	for _, grant := range grants {
+		names = append(names, string(grant))
+	}
+	return names
 }
 
 func (s *Service) DeleteUser(c *gin.Context) {

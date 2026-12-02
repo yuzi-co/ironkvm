@@ -1,6 +1,8 @@
+import { useAuth } from '@/contexts/auth.ts';
 import { Divider } from 'antd';
 import { useTranslation } from 'react-i18next';
 
+import { useCan } from '@/hooks/useCan.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
 import { Hostname } from '../about/hostname.tsx';
@@ -16,41 +18,54 @@ import { Wifi } from './wifi.tsx';
 
 export const Network = () => {
   const { t } = useTranslation();
+  const { account } = useAuth();
+  const can = useCan();
+  const isAdmin = account.role === 'admin';
 
   return (
     <>
       <div className="text-base">{t('settings.network.title')}</div>
       <Divider className="opacity-50" />
 
-      <div className="flex flex-col space-y-8">
-        <Hostname editable={true} />
-        <Mdns />
-      </div>
+      {can('device') && (
+        <div className="flex flex-col space-y-8">
+          <Hostname editable={true} />
+          <Mdns />
+        </div>
+      )}
 
-      <Divider className="opacity-50" style={{ margin: '32px 0' }} />
+      {can('network') && (
+        <>
+          <Divider className="opacity-50" style={{ margin: '32px 0' }} />
 
-      {/* Wi-Fi renders nothing on boards without it, so it shares a block
+          {/* Wi-Fi renders nothing on boards without it, so it shares a block
           with Ethernet rather than getting dividers of its own. */}
-      <div className="flex flex-col space-y-8">
-        <Wifi />
-        <Ethernet />
-      </div>
+          <div className="flex flex-col space-y-8">
+            <Wifi />
+            {isAdmin && <Ethernet />}
+          </div>
 
-      <Divider className="opacity-50" style={{ margin: '32px 0' }} />
+          <Divider className="opacity-50" style={{ margin: '32px 0' }} />
 
-      <IPv6Block />
+          <IPv6Block />
 
-      <DNS />
+          <DNS />
 
-      <Divider className="opacity-50" style={{ margin: '32px 0' }} />
+          {isAdmin && (
+            <>
+              <Divider className="opacity-50" style={{ margin: '32px 0' }} />
 
-      <Syslog />
+              <Syslog />
 
-      <AllowedNetworksBlock />
+              <AllowedNetworksBlock />
+            </>
+          )}
 
-      <WebRTCForwardBlock />
+          <WebRTCForwardBlock />
 
-      <StunServerBlock />
+          <StunServerBlock />
+        </>
+      )}
     </>
   );
 };

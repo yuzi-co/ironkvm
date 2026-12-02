@@ -51,15 +51,15 @@ func newTOTPFixture(t *testing.T) *totpFixture {
 	router.POST("/login", service.Login)
 	router.POST("/login/totp", service.LoginTOTP)
 	authenticated := router.Group("/").Use(middleware.CheckToken())
-	authenticated.GET("/account", service.GetAccount)
+	authenticated.GET("/api/auth/account", service.GetAccount)
 	session := router.Group("/").Use(middleware.CheckSession())
-	session.GET("/totp", service.GetTOTP)
-	session.POST("/totp/setup", service.SetupTOTP)
-	session.POST("/totp/enable", service.EnableTOTP)
-	session.POST("/totp/disable", service.DisableTOTP)
-	session.POST("/totp/recovery-codes", service.RegenerateRecoveryCodes)
+	session.GET("/api/auth/totp", service.GetTOTP)
+	session.POST("/api/auth/totp/setup", service.SetupTOTP)
+	session.POST("/api/auth/totp/enable", service.EnableTOTP)
+	session.POST("/api/auth/totp/disable", service.DisableTOTP)
+	session.POST("/api/auth/totp/recovery-codes", service.RegenerateRecoveryCodes)
 	adminSession := router.Group("/").Use(middleware.CheckSession(), middleware.RequireRole(authn.RoleAdmin))
-	adminSession.DELETE("/users/:username/totp", service.ResetUserTOTP)
+	adminSession.DELETE("/api/auth/users/:username/totp", service.ResetUserTOTP)
 	f.router = router
 	return f
 }
@@ -124,11 +124,11 @@ func (f *totpFixture) enrol() ([]byte, []string) {
 		f.t.Fatal("no session before enrolment")
 	}
 
-	r, _ := f.call(http.MethodPost, "/totp/setup", map[string]any{"password": encryptForRequest("wrong-password")}, cookie)
+	r, _ := f.call(http.MethodPost, "/api/auth/totp/setup", map[string]any{"password": encryptForRequest("wrong-password")}, cookie)
 	if r.Code != -2 {
 		f.t.Fatalf("setup with a wrong password: code %d", r.Code)
 	}
-	r, _ = f.call(http.MethodPost, "/totp/setup", map[string]any{"password": encryptForRequest("alice-password")}, cookie)
+	r, _ = f.call(http.MethodPost, "/api/auth/totp/setup", map[string]any{"password": encryptForRequest("alice-password")}, cookie)
 	if r.Code != 0 {
 		f.t.Fatalf("setup: code %d %s", r.Code, r.Msg)
 	}
@@ -152,11 +152,11 @@ func (f *totpFixture) enrol() ([]byte, []string) {
 		f.t.Fatalf("login before confirmation: code %d", r.Code)
 	}
 
-	r, _ = f.call(http.MethodPost, "/totp/enable", map[string]any{"code": "000000"}, cookie)
+	r, _ = f.call(http.MethodPost, "/api/auth/totp/enable", map[string]any{"code": "000000"}, cookie)
 	if r.Code != -2 && totp.Code(secret, f.clock) != "000000" {
 		f.t.Fatalf("enable with a wrong code: code %d", r.Code)
 	}
-	r, _ = f.call(http.MethodPost, "/totp/enable", map[string]any{"code": totp.Code(secret, f.clock)}, cookie)
+	r, _ = f.call(http.MethodPost, "/api/auth/totp/enable", map[string]any{"code": totp.Code(secret, f.clock)}, cookie)
 	if r.Code != 0 {
 		f.t.Fatalf("enable: code %d %s", r.Code, r.Msg)
 	}
@@ -167,7 +167,7 @@ func (f *totpFixture) enrol() ([]byte, []string) {
 		f.t.Fatalf("recovery codes %s: %v", r.Data, err)
 	}
 
-	r, _ = f.call(http.MethodGet, "/totp", nil, cookie)
+	r, _ = f.call(http.MethodGet, "/api/auth/totp", nil, cookie)
 	if !strings.Contains(string(r.Data), `"enabled":true`) {
 		f.t.Fatalf("state after enable: %s", r.Data)
 	}
@@ -190,7 +190,7 @@ func TestTOTPEnrolmentAndLogin(t *testing.T) {
 	if r.Code != 0 || cookie == nil {
 		t.Fatalf("right code: code %d %s", r.Code, r.Msg)
 	}
-	r, _ = f.call(http.MethodGet, "/account", nil, cookie)
+	r, _ = f.call(http.MethodGet, "/api/auth/account", nil, cookie)
 	if !strings.Contains(string(r.Data), `"totpEnabled":true`) {
 		t.Fatalf("account: %s", r.Data)
 	}
@@ -347,10 +347,10 @@ func TestTOTPDisableNeedsPassword(t *testing.T) {
 	if cookie == nil {
 		t.Fatal("no session")
 	}
-	if r, _ := f.call(http.MethodPost, "/totp/disable", map[string]any{"password": encryptForRequest("nope-nope")}, cookie); r.Code != -2 {
+	if r, _ := f.call(http.MethodPost, "/api/auth/totp/disable", map[string]any{"password": encryptForRequest("nope-nope")}, cookie); r.Code != -2 {
 		t.Fatalf("disable with a wrong password: code %d", r.Code)
 	}
-	if r, _ := f.call(http.MethodPost, "/totp/disable", map[string]any{"password": encryptForRequest("alice-password")}, cookie); r.Code != 0 {
+	if r, _ := f.call(http.MethodPost, "/api/auth/totp/disable", map[string]any{"password": encryptForRequest("alice-password")}, cookie); r.Code != 0 {
 		t.Fatalf("disable: code %d", r.Code)
 	}
 	if r, cookie := f.password("alice", "alice-password"); r.Code != 0 || cookie == nil {
@@ -362,7 +362,7 @@ func TestTOTPRegenerateRecoveryCodes(t *testing.T) {
 	f := newTOTPFixture(t)
 	secret, old := f.enrol()
 	_, cookie := f.code(f.challenge("alice", "alice-password"), totp.Code(secret, f.clock))
-	r, _ := f.call(http.MethodPost, "/totp/recovery-codes", map[string]any{"password": encryptForRequest("alice-password")}, cookie)
+	r, _ := f.call(http.MethodPost, "/api/auth/totp/recovery-codes", map[string]any{"password": encryptForRequest("alice-password")}, cookie)
 	if r.Code != 0 {
 		t.Fatalf("regenerate: code %d", r.Code)
 	}
@@ -386,21 +386,21 @@ func TestTOTPAdminReset(t *testing.T) {
 	_, aliceCookie := f.code(f.challenge("alice", "alice-password"), totp.Code(secret, f.clock))
 
 	// Not by a user.
-	if code := requestJSON(f.router, http.MethodDelete, "/users/alice/totp", nil, aliceCookie); code != http.StatusForbidden {
+	if code := requestJSON(f.router, http.MethodDelete, "/api/auth/users/alice/totp", nil, aliceCookie); code != http.StatusForbidden {
 		t.Fatalf("reset by a user: status %d", code)
 	}
 
 	_, adminCookie := f.password("admin", "admin")
-	if r, _ := f.call(http.MethodDelete, "/users/alice/totp", nil, adminCookie); r.Code != 0 {
+	if r, _ := f.call(http.MethodDelete, "/api/auth/users/alice/totp", nil, adminCookie); r.Code != 0 {
 		t.Fatalf("reset: code %d", r.Code)
 	}
 	if r, cookie := f.password("alice", "alice-password"); r.Code != 0 || cookie == nil {
 		t.Fatalf("login after reset: code %d", r.Code)
 	}
-	if r, _ := f.call(http.MethodDelete, "/users/admin/totp", nil, adminCookie); r.Code != -2 {
+	if r, _ := f.call(http.MethodDelete, "/api/auth/users/admin/totp", nil, adminCookie); r.Code != -2 {
 		t.Fatalf("an administrator reset their own: code %d", r.Code)
 	}
-	if r, _ := f.call(http.MethodDelete, "/users/nobody/totp", nil, adminCookie); r.Code == 0 {
+	if r, _ := f.call(http.MethodDelete, "/api/auth/users/nobody/totp", nil, adminCookie); r.Code == 0 {
 		t.Fatal("reset of a missing user succeeded")
 	}
 }
@@ -408,7 +408,7 @@ func TestTOTPAdminReset(t *testing.T) {
 // An API key never reaches the routes that change the second factor.
 func TestTOTPRoutesRefuseWithoutSession(t *testing.T) {
 	f := newTOTPFixture(t)
-	for _, path := range []string{"/totp/setup", "/totp/enable", "/totp/disable", "/totp/recovery-codes"} {
+	for _, path := range []string{"/api/auth/totp/setup", "/api/auth/totp/enable", "/api/auth/totp/disable", "/api/auth/totp/recovery-codes"} {
 		if code := requestJSON(f.router, http.MethodPost, path, map[string]any{}, nil); code != http.StatusUnauthorized {
 			t.Fatalf("%s without a session: status %d", path, code)
 		}

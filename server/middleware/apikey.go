@@ -19,7 +19,7 @@ const (
 // login session. Scripts have no browser to keep a cookie in, and the
 // alternative people reached for was switching authentication off entirely.
 //
-// The key acts as the user it was issued to, and with that user's role. It
+// The key acts as the user it was issued to, with that user's role and grants. It
 // carries no authority of its own: an account that is disabled or deleted
 // takes its keys with it, and a key issued by an operator who is not an
 // administrator does not reach the routes that ask for one.
@@ -56,7 +56,13 @@ func authenticateByAPIKey(r *http.Request) (Principal, bool) {
 		return Principal{}, false
 	}
 
-	return Principal{Username: user.Username, Role: keyRole(key, user.Role), Via: "apikey", Key: keyLabel(key)}, true
+	return Principal{
+		Username: user.Username,
+		Role:     keyRole(key, user.Role),
+		Grants:   user.EffectiveGrants(),
+		Via:      "apikey",
+		Key:      keyLabel(key),
+	}, true
 }
 
 // keyRole is the role a key acts with: its account's, or a viewer's for a

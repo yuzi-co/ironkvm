@@ -7,7 +7,6 @@ import {
   useRef,
   useState
 } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Button, Divider, Input, List, message, Popconfirm, Tooltip } from 'antd';
 import type { InputRef } from 'antd';
 import clsx from 'clsx';
@@ -31,6 +30,7 @@ import {
   setWolMacName,
   wol
 } from '@/api/network.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { useKeyboardLock } from '@/hooks/useKeyboardLock.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 import { MenuItem } from '@/components/menu-item.tsx';
@@ -83,10 +83,9 @@ IconButton.displayName = 'IconButton';
 // Wol is a row of the Tools menu, with its own popover to the side.
 export const Wol = () => {
   const { t } = useTranslation();
-  const { account } = useAuth();
   const managed = useServerFeature('wol-devices');
-  // Renaming and deleting a saved address are admin actions on the server.
-  const isAdmin = account.role === 'admin';
+  // Renaming and deleting a saved address take the power grant, like waking a device.
+  const canManage = useCan()('power');
 
   // The rename input lives in the popover, so this lock covers it too.
   const [isOpen, setIsOpen] = useState(false);
@@ -331,7 +330,7 @@ export const Wol = () => {
     <div className="min-w-[300px]">
       <div className="flex items-center justify-between px-1">
         <span className="text-base font-bold text-neutral-300">{t('wol.title')}</span>
-        {managed && isAdmin && (
+        {managed && canManage && (
           <IconButton
             label={t('wol.add')}
             className="text-neutral-400 hover:bg-neutral-700"
@@ -415,7 +414,7 @@ export const Wol = () => {
                     {item.isShow ? <EyeOffIcon size={15} /> : <EyeIcon size={15} />}
                   </IconButton>
                 )}
-                {isAdmin && (
+                {canManage && (
                   <IconButton
                     label={t('wol.rename')}
                     className="text-neutral-400 hover:bg-neutral-700"
@@ -431,7 +430,7 @@ export const Wol = () => {
                 >
                   <SendIcon size={15} />
                 </IconButton>
-                {isAdmin && (
+                {canManage && (
                   <Popconfirm
                     title={t('wol.deleteConfirm')}
                     description={item.isName ? `${item.name} (${item.mac})` : item.mac}

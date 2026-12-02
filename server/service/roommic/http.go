@@ -25,10 +25,14 @@ func GetStatus(c *gin.Context) {
 	rsp.OkRspWithData(c, Shared.Status().ForViewer(RoleOf(c)))
 }
 
-// RoleOf returns the role of the viewer behind a request. A request without a
+// RoleOf returns the role of the viewer behind a request. An account that may
+// only watch counts as a viewer, and does not get to listen to the room. A request without a
 // principal counts as an ordinary user, so it is told the least.
 func RoleOf(c *gin.Context) authn.Role {
 	if principal, ok := middleware.CurrentPrincipal(c); ok {
+		if !principal.Can(authn.GrantConsoleControl) {
+			return authn.RoleViewer
+		}
 		return principal.Role
 	}
 

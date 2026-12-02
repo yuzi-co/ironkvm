@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Tooltip } from 'antd';
 import { CircleHelpIcon, EthernetPortIcon, WifiIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
+import { useCan } from '@/hooks/useCan.ts';
 
 import { SectionHeader } from '../components/section.tsx';
 import { Hostname } from './hostname.tsx';
@@ -32,7 +32,8 @@ type Info = {
 
 export const Information = () => {
   const { t } = useTranslation();
-  const { account } = useAuth();
+  const can = useCan();
+  const canEditHostname = can('device') && can('network');
 
   const [information, setInformation] = useState<Info>();
 
@@ -146,8 +147,8 @@ export const Information = () => {
           </span>
         </div>
 
-        {/* An admin edits the hostname under Network; others only see it here. */}
-        {account.role !== 'admin' && <Hostname />}
+        {/* Whoever may edit the hostname does so under Network; others only see it here. */}
+        {!canEditHostname && <Hostname />}
       </div>
     </>
   );

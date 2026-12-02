@@ -21,7 +21,7 @@ func passwordRouter() *gin.Engine {
 	service := NewService()
 	router := gin.New()
 	router.POST("/login", service.Login)
-	router.Group("/").Use(middleware.CheckToken()).POST("/password", service.ChangePassword)
+	router.Group("/").Use(middleware.CheckToken()).POST("/api/auth/password", service.ChangePassword)
 	return router
 }
 
@@ -126,7 +126,7 @@ func TestChangePasswordSkipsIdentitySaveWhenTheSystemPasswordFails(t *testing.T)
 func changeOwnPassword(t *testing.T, router http.Handler, cookie *http.Cookie) int {
 	t.Helper()
 
-	recorder := requestJSONRecorder(router, http.MethodPost, "/password", map[string]any{
+	recorder := requestJSONRecorder(router, http.MethodPost, "/api/auth/password", map[string]any{
 		"currentPassword": encryptForRequest("admin"),
 		"password":        encryptForRequest("new-password"),
 	}, cookie)
@@ -259,7 +259,7 @@ func TestChangePasswordSkipsTheStockCopyForAnotherUser(t *testing.T) {
 	router := passwordRouter()
 	cookie := loginCookie(t, router, "alice", "alice-password")
 
-	recorder := requestJSONRecorder(router, http.MethodPost, "/password", map[string]any{
+	recorder := requestJSONRecorder(router, http.MethodPost, "/api/auth/password", map[string]any{
 		"currentPassword": encryptForRequest("alice-password"),
 		"password":        encryptForRequest("new-password"),
 	}, cookie)
