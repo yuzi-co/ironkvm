@@ -57,11 +57,13 @@ func authenticateByAPIKey(r *http.Request) (Principal, bool) {
 	}
 
 	return Principal{
-		Username: user.Username,
-		Role:     keyRole(key, user.Role),
-		Grants:   user.EffectiveGrants(),
-		Via:      "apikey",
-		Key:      keyLabel(key),
+		Username:        user.Username,
+		Role:            keyRole(key, user.Role),
+		Grants:          user.EffectiveGrants(),
+		Via:             "apikey",
+		Key:             keyLabel(key),
+		keyID:           key.ID,
+		keyTokenVersion: user.TokenVersion,
 	}, true
 }
 

@@ -51,6 +51,11 @@ type Principal struct {
 	// SessionID is the public id of the login session the request came
 	// through (authn.LoginSession), for a request that came through one.
 	SessionID string
+	// keyID and keyTokenVersion are the API key's id and its account's token
+	// version when the key authenticated the request. They are what a running
+	// request is rechecked against (session).
+	keyID           string
+	keyTokenVersion uint64
 }
 
 // Can reports whether the principal may do what a grant names.
@@ -97,6 +102,10 @@ func CheckToken() gin.HandlerFunc {
 
 		c.Set(principalContextKey, principal)
 		c.Set(tokenContextKey, token)
+		if principal.keyID != "" {
+			runWithKey(c, principal)
+			return
+		}
 		if token == nil || token.ExpiresAt == nil {
 			c.Next()
 			return
@@ -130,6 +139,30 @@ func CheckToken() gin.HandlerFunc {
 
 		c.Next()
 	}
+}
+
+// runWithKey runs a request an API key authenticated. A websocket opened with
+// a key lasts for hours, so it ends like one opened by a session: at once when
+// the key is revoked or its account changes through the server, and within
+// sessionRecheckDelay when a file changes behind its back. Every change that
+// takes something from an account moves its token version. A client whose key
+// is still good after such a change connects again.
+func runWithKey(c *gin.Context, principal Principal) {
+	requestContext, cancel := context.WithCancel(c.Request.Context())
+	c.Request = c.Request.WithContext(requestContext)
+	unregister := activeSessions.register(session{
+		username:     principal.Username,
+		tokenVersion: principal.keyTokenVersion,
+		store:        authn.DefaultStore,
+		keyID:        principal.keyID,
+		cancel:       cancel,
+	})
+	defer func() {
+		unregister()
+		cancel()
+	}()
+
+	c.Next()
 }
 
 // CheckSession guards routes that an api key must not reach: the ones that

@@ -126,6 +126,7 @@ func (s *Service) DeleteAPIKey(c *gin.Context) {
 		return
 	}
 
+	middleware.RevokeAPIKey(id)
 	rsp.OkRsp(c)
 	log.Debugf("%s revoked api key %s", principal.Username, id)
 }

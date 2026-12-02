@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"NanoKVM-Server/authn"
+	"NanoKVM-Server/service/apikey"
 
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
@@ -31,10 +32,17 @@ type session struct {
 	sessionID string
 	sessions  *authn.SessionStore
 
+	// keyID is the API key the request came with, instead of a login session.
+	keyID string
+
 	// A session opened from a share link has no account. shareID names the
 	// link and shares is the store that holds it, and the recheck asks that.
 	shareID string
 	shares  *authn.ShareStore
+
+	// valid, when set, is all the recheck asks: HoldSession's callers know
+	// their own credential.
+	valid func() bool
 }
 
 // sessionRegistry holds the running sessions, and while there are any, one
@@ -64,7 +72,7 @@ func (r *sessionRegistry) register(entry session) func() {
 		r.byUserID[entry.username] = make(map[uint64]session)
 	}
 	r.byUserID[entry.username][id] = entry
-	if !r.watching && (entry.store != nil || entry.shares != nil) {
+	if !r.watching && (entry.store != nil || entry.shares != nil || entry.valid != nil) {
 		r.watching = true
 		go r.watch()
 	}
@@ -118,6 +126,12 @@ func (r *sessionRegistry) recheck() {
 	valid := make(map[tokenKey]bool)
 	validShare := make(map[string]bool)
 	for _, entry := range sessions {
+		if entry.valid != nil {
+			if !entry.valid() {
+				entry.cancel()
+			}
+			continue
+		}
 		if entry.shares != nil {
 			ok, seen := validShare[entry.shareID]
 			if !seen {
@@ -133,6 +147,10 @@ func (r *sessionRegistry) recheck() {
 			continue
 		}
 		if entry.sessions != nil && !entry.sessions.Valid(entry.sessionID) {
+			entry.cancel()
+			continue
+		}
+		if entry.keyID != "" && !apikey.Exists(entry.keyID) {
 			entry.cancel()
 			continue
 		}
@@ -182,26 +200,36 @@ func RevokeLoginSession(id string) error {
 	return err
 }
 
-// revoke cancels a user's requests, except those of the session keepID when
-// it is not empty.
-func (r *sessionRegistry) revoke(username, keepID string) {
-	r.mutex.Lock()
-	var cancelled []session
-	for id, entry := range r.byUserID[username] {
-		if keepID != "" && entry.sessionID == keepID {
-			continue
-		}
-		cancelled = append(cancelled, entry)
-		delete(r.byUserID[username], id)
-	}
-	if len(r.byUserID[username]) == 0 {
-		delete(r.byUserID, username)
-	}
-	r.mutex.Unlock()
+// RevokeAPIKey ends the requests that run on an API key. The caller has removed
+// the key already.
+func RevokeAPIKey(id string) {
+	activeSessions.revokeWhere(func(entry session) bool { return entry.keyID == id })
+}
 
-	for _, entry := range cancelled {
-		entry.cancel()
+// HoldSession keeps a connection that no request carries, such as a VNC
+// session, for as long as its credential is good. end is called when valid
+// stops holding, or at once when the sessions of username are revoked; it must
+// not block and may be called more than once. valid is asked every
+// sessionRecheckDelay. The caller runs release when the connection ends.
+func HoldSession(username string, valid func() bool, end func()) (release func()) {
+	release = activeSessions.register(session{username: username, valid: valid, cancel: end})
+	// The credential may have gone between the login and here.
+	if !valid() {
+		end()
 	}
+	return release
+}
+
+// revoke cancels a user's requests, except those of the session keepID when
+// it is not empty. The requests on an API key belong to no login session, so
+// they are kept with it.
+func (r *sessionRegistry) revoke(username, keepID string) {
+	r.revokeWhere(func(entry session) bool {
+		if keepID != "" && (entry.sessionID == keepID || entry.keyID != "") {
+			return false
+		}
+		return entry.username == username
+	})
 }
 
 // revokeSession cancels the requests of one login session.
@@ -209,11 +237,16 @@ func (r *sessionRegistry) revokeSession(sessionID string) {
 	if sessionID == "" {
 		return
 	}
+	r.revokeWhere(func(entry session) bool { return entry.sessionID == sessionID })
+}
+
+// revokeWhere cancels the sessions that match and forgets them.
+func (r *sessionRegistry) revokeWhere(match func(session) bool) {
 	r.mutex.Lock()
 	var cancelled []session
 	for username, byID := range r.byUserID {
 		for id, entry := range byID {
-			if entry.sessionID == sessionID {
+			if match(entry) {
 				cancelled = append(cancelled, entry)
 				delete(byID, id)
 			}

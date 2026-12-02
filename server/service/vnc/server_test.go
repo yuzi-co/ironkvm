@@ -91,6 +91,20 @@ func (a fakeAccounts) Authenticate(username, password string) (*authn.User, bool
 	return nil, false, nil
 }
 
+func (a fakeAccounts) ValidateToken(username string, _ uint64) (*authn.User, error) {
+	if _, ok := a[username]; !ok {
+		return nil, authn.ErrUserNotFound
+	}
+	return &authn.User{Username: username, Enabled: true}, nil
+}
+
+// heldSession is what the server asked Hold to watch.
+type heldSession struct {
+	user  string
+	valid func() bool
+	end   func()
+}
+
 type fakeLimiter struct {
 	mu       sync.Mutex
 	failures []string
@@ -150,6 +164,9 @@ type harness struct {
 	mu     sync.Mutex
 	frames []*fakeFrames
 	inputs []*fakeInput
+	held   []heldSession
+	// released counts the watches that were given up.
+	released int
 }
 
 func newHarness(t *testing.T, settings config.VNC) *harness {
@@ -182,6 +199,16 @@ func newHarness(t *testing.T, settings config.VNC) *harness {
 		},
 		Accounts:      fakeAccounts{"admin": "right-password", "guest": "right-password", "watcher": "right-password"},
 		Limiter:       h.limiter,
+		Hold: func(user string, valid func() bool, end func()) func() {
+			h.mu.Lock()
+			h.held = append(h.held, heldSession{user, valid, end})
+			h.mu.Unlock()
+			return func() {
+				h.mu.Lock()
+				h.released++
+				h.mu.Unlock()
+			}
+		},
 		ClientAllowed: func(net.Addr) bool { return !h.refuse.Load() },
 		Password:      h.password,
 		Certificate:   func() (*tls.Certificate, error) { return cert, nil },

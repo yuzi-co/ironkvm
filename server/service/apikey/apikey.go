@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -172,6 +173,12 @@ func Verify(secret string) (*Key, bool) {
 	}
 
 	return matched, matched != nil
+}
+
+// Exists reports whether a key has not been revoked.
+func Exists(id string) bool {
+	keys, err := load()
+	return err == nil && slices.ContainsFunc(keys, func(key Key) bool { return key.ID == id })
 }
 
 // List returns the keys a user holds, with their digests stripped, so the

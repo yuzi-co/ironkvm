@@ -36,10 +36,12 @@ type silentError struct{ err error }
 func (e silentError) Error() string { return e.err.Error() }
 func (e silentError) Unwrap() error { return e.err }
 
-// authResult is who a handshake authenticated.
+// authResult is who a handshake authenticated, and whether the credential it
+// used is still good.
 type authResult struct {
 	user   string
 	method string
+	valid  func() bool
 }
 
 // Authentication methods, as the state reports them.
@@ -118,7 +120,10 @@ func (s *session) vncAuth() (authResult, error) {
 		return authResult{}, errAuthFailed
 	}
 	check.Succeeded()
-	return authResult{method: methodVNC}, nil
+	return authResult{method: methodVNC, valid: func() bool {
+		current, ok, err := s.srv.deps.Password.Get()
+		return err == nil && ok && current == password && s.srv.deps.Settings().VNCAuth
+	}}, nil
 }
 
 // vencrypt runs VeNCrypt 0.2 with the one subtype X509Plain: version
@@ -182,50 +187,56 @@ func (s *session) vencrypt() (authResult, error) {
 	username := string(credentials[:lengths[0]])
 	password := string(credentials[lengths[0]:])
 
-	if err := s.checkPassword(username, password); err != nil {
+	user, err := s.checkPassword(username, password)
+	if err != nil {
 		return authResult{}, err
 	}
-	return authResult{user: username, method: methodVeNCrypt}, nil
+	// A disabled account, a lost grant and a changed password all move the
+	// token version.
+	return authResult{user: username, method: methodVeNCrypt, valid: func() bool {
+		_, err := s.srv.deps.Accounts.ValidateToken(username, user.TokenVersion)
+		return err == nil
+	}}, nil
 }
 
 // checkPassword checks an account's credentials under the web login's
 // brute-force limit, and waits as long as the web login after a failure.
-func (s *session) checkPassword(username, password string) error {
+func (s *session) checkPassword(username, password string) (*authn.User, error) {
 	deps := s.srv.deps
 	check, ok := deps.Limiter.Begin(s.ip, username)
 	if !ok {
-		return errAuthFailed
+		return nil, errAuthFailed
 	}
 	defer check.Done()
 
 	user, ok, err := deps.Accounts.Authenticate(username, password)
 	if err != nil {
 		log.Errorf("vnc: load accounts: %s", err)
-		return errors.New("authentication unavailable")
+		return nil, errors.New("authentication unavailable")
 	}
 	if !ok {
 		check.Failed()
 		s.srv.sleep(deps.FailureDelay)
-		return errAuthFailed
+		return nil, errAuthFailed
 	}
 
 	// A lockout can still land while this check ran, put on the address by
 	// another login, as in the Redfish login.
 	if deps.Limiter.Locked(s.ip, username) {
-		return errAuthFailed
+		return nil, errAuthFailed
 	}
 	check.Succeeded()
 
 	// VNC carries the keyboard and mouse, so it takes the console control
 	// grant. Answered like a wrong password.
 	if !user.Can(authn.GrantConsoleControl) {
-		return errAuthFailed
+		return nil, errAuthFailed
 	}
 
 	// The web UI makes such an account choose a password before it may do
 	// anything else, and a VNC client has no way to.
 	if user.MustChangePassword {
-		return errors.New("change the password in the web UI first")
+		return nil, errors.New("change the password in the web UI first")
 	}
-	return nil
+	return user, nil
 }

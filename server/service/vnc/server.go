@@ -35,10 +35,11 @@ type FrameSubscription interface {
 	Close()
 }
 
-// Accounts checks a username and a password. authn.Store is the one the server
-// runs with.
+// Accounts checks a username and a password, and later whether the account is
+// still as it was. authn.Store is the one the server runs with.
 type Accounts interface {
 	Authenticate(username, password string) (*authn.User, bool, error)
+	ValidateToken(username string, tokenVersion uint64) (*authn.User, error)
 }
 
 // Limiter is the web login's brute-force limit. redfish.LoginLimiter is the
@@ -95,6 +96,10 @@ type Deps struct {
 	Limiter      Limiter
 	FailureDelay time.Duration
 	Password     PasswordStore
+	// Hold watches an open session: end is called once valid no longer holds,
+	// or when the user's other sessions are revoked. release stops the watch.
+	// middleware.HoldSession is the one the server runs with.
+	Hold func(user string, valid func() bool, end func()) (release func())
 	// ClientAllowed reports whether a client at this address may connect.
 	// One it refuses is closed before the handshake. Nil allows every
 	// address.
