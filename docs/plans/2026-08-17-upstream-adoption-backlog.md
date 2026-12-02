@@ -2429,3 +2429,18 @@ projects: `onekvm/fsbl-sg200x` (standalone FSBL) and `johnrichardrinehart/nixos-
 
 Kernel work found in the same pass (a dwc2 FIFO reinit fix to pick, and a 7.5 rebase that would
 switch descriptor DMA off) is in ironkvm-dist#217.
+
+## Status, 2026-12-02: `dbb33008` recorded as merged, #957, #958 and #982 ported further
+
+The owner reopened two of the decisions above. Both were ported by behaviour onto this fork's code:
+
+- `509a22f6` (#958): the grant model, as grants of the user role (`server/authn/grants.go`,
+  `server/middleware/grant_policy.go`). Not taken: the per-route `RequirePermission` calls, the
+  roles themselves, and the MCP key rotation offered when the grant is removed.
+- `5572e1de`, `bb7194eb` (#957, #982): folders, uploads of several files, of a folder and by drag and
+  drop, and the download of a whole image. Not taken: the storage page, the shared partition view
+  (the gadget does not serve `/data`) and the media API, which this fork's drives replace.
+
+`upstream/main` at `dbb33008` is recorded as merged with this fork's side for every file, so the next
+pull starts there. The 16 commits' decisions are in the table above; nothing in the merge changes a
+file. `4b54fc47`, `80ab5af4` and `df4a8d81` stay out: they are the vendor kernel's video path.
