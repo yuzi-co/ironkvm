@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"NanoKVM-Server/service/hid"
+	"NanoKVM-Server/service/vm/jiggler"
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
@@ -380,6 +381,9 @@ func absoluteMouseReport(x float64, y float64, buttons byte, wheel int) []byte {
 	}
 }
 
+// noteInput holds off the jigglers, as a person's input does. Tests replace it.
+var noteInput = func() { jiggler.GetJiggler().Update() }
+
 // sendMouseMoveWithButton writes one absolute pointer report. The pointer
 // position is remembered only once the report has reached the host, so a
 // failed write leaves the next relative move starting from where the
@@ -388,6 +392,7 @@ func (s *Service) sendMouseMoveWithButton(x float64, y float64, buttons byte, wh
 	if err := s.hid.WriteAbsoluteMouseReport(absoluteMouseReport(x, y, buttons, wheel)); err != nil {
 		return hidWriteError("mouse", err)
 	}
+	noteInput()
 	s.pointer.set(clampUnit(x), clampUnit(y))
 	s.held.setButtons(buttons != 0)
 	return nil
@@ -397,6 +402,7 @@ func (s *Service) sendKeyboardReport(report []byte) *PicoclawError {
 	if err := s.hid.WriteKeyboardReport(report); err != nil {
 		return hidWriteError("keyboard", err)
 	}
+	noteInput()
 	s.held.setKeys(!bytes.Equal(report, make([]byte, len(report))))
 	return nil
 }
