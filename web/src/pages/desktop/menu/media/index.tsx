@@ -8,6 +8,7 @@ import * as api from '@/api/storage.ts';
 import { getUrlMediaStatus } from '@/api/url-media.ts';
 import * as ventoyApi from '@/api/ventoy.ts';
 import type { VentoyStatus } from '@/api/ventoy.ts';
+import { pollUnlessPushed } from '@/lib/push-client.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
 import { menuCloseSignalAtom, settingsOpenRequestAtom } from '@/jotai/settings.ts';
 import { useCan } from '@/hooks/useCan.ts';
@@ -63,23 +64,25 @@ export const Media = () => {
   const isMounted = drives.some((drive) => !!drive.file);
   const hasWarning = drives.some((drive) => driveWarnings(drive).length > 0);
 
+  const acceptDrives = useStableCallback((data: unknown) => {
+    const list = (data as { drives?: api.Drive[] } | null)?.drives ?? [];
+    // A poll that finds nothing new keeps the old array, so effects keyed on
+    // the list (the Ventoy status) do not run every few seconds.
+    setDrives((prev) => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
+
+    // A loaded disk shows its real flag. An empty one keeps the operator's
+    // choice for the next insert.
+    const disk = list.find((drive) => drive.id === 'disk');
+    if (disk?.file) {
+      setDiskRo(disk.ro);
+    }
+  });
+
   const refreshDrives = useStableCallback(() => {
     api
       .getDrives()
       .then((rsp) => {
-        if (rsp.code !== 0) return;
-
-        const list: api.Drive[] = rsp.data?.drives ?? [];
-        // A poll that finds nothing new keeps the old array, so effects keyed on
-        // the list (the Ventoy status) do not run every few seconds.
-        setDrives((prev) => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
-
-        // A loaded disk shows its real flag. An empty one keeps the operator's
-        // choice for the next insert.
-        const disk = list.find((drive) => drive.id === 'disk');
-        if (disk?.file) {
-          setDiskRo(disk.ro);
-        }
+        if (rsp.code === 0) acceptDrives(rsp.data);
       })
       // A failed poll keeps the last list; the next one tries again.
       .catch(() => {});
@@ -90,8 +93,11 @@ export const Media = () => {
   // or the host itself can change what a drive holds.
   useEffect(() => {
     refreshDrives();
-    return pollWhileVisible(refreshDrives, isMenuOpen ? DRIVES_POLL_MS : DRIVES_IDLE_POLL_MS);
-  }, [isMenuOpen, refreshDrives]);
+    // The server watches the drives at the slow rate only.
+    return isMenuOpen
+      ? pollWhileVisible(refreshDrives, DRIVES_POLL_MS)
+      : pollUnlessPushed('drives', acceptDrives, refreshDrives, DRIVES_IDLE_POLL_MS);
+  }, [isMenuOpen, refreshDrives, acceptDrives]);
 
   useKeyboardLock('media-menu', isMenuOpen);
 

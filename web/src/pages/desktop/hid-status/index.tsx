@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { getHidStatus } from '@/api/hid.ts';
 import { resetHid } from '@/lib/hid-reset.ts';
 import { applyMouseMode } from '@/lib/mouse-mode.ts';
-import { pollWhileVisible } from '@/lib/visible-poll.ts';
+import { pollUnlessPushed } from '@/lib/push-client.ts';
 import { mouseModeAtom } from '@/jotai/mouse.ts';
 import { useCan } from '@/hooks/useCan.ts';
 
@@ -47,20 +47,18 @@ export const AbsoluteMouseWarning = () => {
     function check() {
       getHidStatus()
         .then((rsp) => {
-          if (cancelled || rsp.code !== 0) return;
-
-          const devices: HidDeviceStatus[] = rsp.data?.devices ?? [];
-          if (isAbsoluteMouseStalled(devices)) {
-            open();
-          } else if (isOpen.current) {
-            api.destroy(NOTIFICATION_KEY);
-            isOpen.current = false;
-          }
+          if (!cancelled && rsp.code === 0) accept(rsp.data);
         })
         .catch(() => {
           // A failed status call is not worth telling the operator about. It
           // says nothing about the mouse, and this runs every ten seconds.
         });
+    }
+
+    function accept(data: unknown) {
+      const devices = (data as { devices?: HidDeviceStatus[] } | null)?.devices ?? [];
+      if (isAbsoluteMouseStalled(devices)) open();
+      else if (isOpen.current) close();
     }
 
     function open() {
@@ -102,7 +100,7 @@ export const AbsoluteMouseWarning = () => {
     }
 
     check();
-    const stopPoll = pollWhileVisible(check, POLL_INTERVAL_MS);
+    const stopPoll = pollUnlessPushed('hid-status', accept, check, POLL_INTERVAL_MS);
 
     return () => {
       cancelled = true;

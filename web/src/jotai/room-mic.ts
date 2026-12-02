@@ -9,48 +9,31 @@ import {
   type RoomMicStatus,
   type RoomMicSwitch
 } from '@/lib/room-mic.ts';
-import { pollWhileVisible } from '@/lib/visible-poll.ts';
+
+import { polledAtom } from './polled.ts';
 
 // The poll is what tells a viewer on MJPEG, which carries no sound, that the
 // microphone is live. WebRTC and H.264 direct push each change at once.
 const ROOM_MIC_POLL_MS = 5000;
 
-const baseRoomMicStatusAtom = atom<RoomMicStatus | null>(null);
-
-baseRoomMicStatusAtom.onMount = (set) => {
-  let active = true;
-
-  function read() {
-    getRoomMic()
-      .then((rsp) => {
-        if (active && rsp.code === 0) set(parseRoomMicStatus(rsp.data));
-      })
-      // A failed poll keeps the last state; the next one tries again.
-      .catch(() => {});
-  }
-
-  read();
-  const stop = pollWhileVisible(read, ROOM_MIC_POLL_MS);
-  return () => {
-    active = false;
-    stop();
-  };
-};
+const roomMicStatus = polledAtom<RoomMicStatus | null>({
+  initial: null,
+  load: getRoomMic,
+  parse: parseRoomMicStatus,
+  ms: ROOM_MIC_POLL_MS
+});
 
 // roomMicStatusAtom is the device's microphone state, null until the first
 // answer. Writing a status replaces it (the admin setting does, with the
 // server's answer).
-export const roomMicStatusAtom = atom(
-  (get) => get(baseRoomMicStatusAtom),
-  (_get, set, status: RoomMicStatus) => set(baseRoomMicStatusAtom, status)
-);
+export const roomMicStatusAtom = roomMicStatus.value;
 
 // roomMicPushAtom folds a state pushed by the video connection into the
 // status.
 export const roomMicPushAtom = atom(null, (get, set, push: RoomMicPush) => {
-  const current = get(baseRoomMicStatusAtom);
+  const current = get(roomMicStatus.value);
   if (!current) return;
-  set(baseRoomMicStatusAtom, applyRoomMicPush(current, push));
+  set(roomMicStatus.value, applyRoomMicPush(current, push));
 });
 
 // roomMicSwitchAtom is this viewer's switch. It starts off on every page
