@@ -23,6 +23,7 @@ export const Mdns = () => {
           setIsEnabled(true);
         }
       })
+      .catch(() => {})
       .finally(() => {
         setIsLoading(false);
       });

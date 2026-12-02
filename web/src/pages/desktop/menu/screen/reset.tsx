@@ -4,6 +4,7 @@ import { RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
+import { showFailure } from '@/lib/feedback.ts';
 
 export const Reset = () => {
   const { t } = useTranslation();
@@ -12,22 +13,29 @@ export const Reset = () => {
   const [isResetting, setIsResetting] = useState(false);
 
   useEffect(() => {
-    api.getHardware().then((rsp) => {
-      if (rsp.code === 0) {
-        setIsPcie(rsp.data?.version === 'PCIE');
-      }
-    });
+    api
+      .getHardware()
+      .then((rsp) => {
+        if (rsp.code === 0) {
+          setIsPcie(rsp.data?.version === 'PCIE');
+        }
+      })
+      // An unknown board keeps the button.
+      .catch(() => {});
   }, []);
 
   function reset() {
     if (isResetting) return;
     setIsResetting(true);
 
-    api.resetHdmi().finally(() => {
-      setTimeout(() => {
-        setIsResetting(false);
-      }, 1000);
-    });
+    api
+      .resetHdmi()
+      .catch((err) => showFailure(err))
+      .finally(() => {
+        setTimeout(() => {
+          setIsResetting(false);
+        }, 1000);
+      });
   }
 
   return (

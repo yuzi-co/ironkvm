@@ -55,6 +55,7 @@ export const Swap = () => {
 
         setSize(value);
       })
+      .catch((err) => showFailure(err))
       .finally(() => {
         // What the kernel now swaps to is read back, as zram does.
         getSwap();

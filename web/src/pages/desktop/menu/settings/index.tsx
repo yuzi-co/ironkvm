@@ -425,18 +425,22 @@ export const Settings = () => {
     const skip = ls.getSkipUpdate();
     if (skip) return;
 
-    api.getVersion().then((rsp: any) => {
-      if (rsp.code !== 0) {
-        return;
-      }
-      if (!rsp.data?.current || !rsp.data?.latest) {
-        return;
-      }
+    api
+      .getVersion()
+      .then((rsp) => {
+        if (rsp.code !== 0) {
+          return;
+        }
+        if (!rsp.data?.current || !rsp.data?.latest) {
+          return;
+        }
 
-      if (versionGt(rsp.data.latest, rsp.data.current)) {
-        setIsUpdateAvailable(true);
-      }
-    });
+        if (versionGt(rsp.data.latest, rsp.data.current)) {
+          setIsUpdateAvailable(true);
+        }
+      })
+      // Without an answer there is no update to point at.
+      .catch(() => {});
   }, [canUpdate]);
 
   useEffect(() => {

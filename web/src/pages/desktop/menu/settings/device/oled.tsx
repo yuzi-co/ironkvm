@@ -26,21 +26,24 @@ export const Oled = () => {
   const [isBrightnessSupported, setIsBrightnessSupported] = useState(false);
 
   useEffect(() => {
-    api.getOLED().then((rsp) => {
-      if (rsp.code !== 0) {
-        showFailure(rsp);
-        return;
-      }
+    api
+      .getOLED()
+      .then((rsp) => {
+        if (rsp.code !== 0) {
+          showFailure(rsp);
+          return;
+        }
 
-      if (!rsp.data.exist) {
-        return;
-      }
+        if (!rsp.data.exist) {
+          return;
+        }
 
-      setIsOLEDExist(true);
-      setSleep(rsp.data.sleep.toString());
-      setBrightness(rsp.data.brightness.toString());
-      setIsBrightnessSupported(rsp.data.brightnessSupported);
-    });
+        setIsOLEDExist(true);
+        setSleep(rsp.data.sleep.toString());
+        setBrightness(rsp.data.brightness.toString());
+        setIsBrightnessSupported(rsp.data.brightnessSupported);
+      })
+      .catch((err) => showFailure(err));
   }, []);
 
   const sleepOptions = [0, 15, 30, 60, 180, 300, 600, 1800, 3600].map((duration) => ({

@@ -28,6 +28,7 @@ export const WebTitle = () => {
           saved.current = rsp.data.title;
         }
       })
+      .catch(() => {})
       .finally(() => {
         setIsLoading(false);
       });

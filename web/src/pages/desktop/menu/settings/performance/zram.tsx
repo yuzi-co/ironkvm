@@ -44,6 +44,7 @@ export const Zram = () => {
         }
         setState(rsp.data);
       })
+      .catch(() => {})
       .finally(() => {
         setIsLoading(false);
       });

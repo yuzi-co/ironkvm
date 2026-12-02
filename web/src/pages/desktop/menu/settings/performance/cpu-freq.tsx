@@ -41,6 +41,7 @@ export const CpuFreq = () => {
         }
         setState(rsp.data);
       })
+      .catch(() => {})
       .finally(() => {
         setIsLoading(false);
       });
