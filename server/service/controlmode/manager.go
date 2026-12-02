@@ -337,34 +337,6 @@ func (m *Manager) SwitchIfWithCleanup(expected Mode, next Mode, preempt func() e
 	return true, nil
 }
 
-func (m *Manager) SwitchToMCP(preempt func() error) error {
-	return m.Switch(ModeMCP, preempt)
-}
-
-func (m *Manager) SwitchToMCPWithPreempt(preempt func() error) error {
-	return m.Switch(ModeMCP, preempt)
-}
-
-func (m *Manager) SwitchToPicoclaw(preempt func() error) error {
-	return m.Switch(ModePicoclaw, preempt)
-}
-
-func (m *Manager) SwitchToPicoclawWithPreempt(preempt func() error) error {
-	return m.Switch(ModePicoclaw, preempt)
-}
-
-func (m *Manager) SwitchOff(preempt func() error) error {
-	return m.Switch(ModeOff, preempt)
-}
-
-func (m *Manager) SwitchOffIf(expected Mode, preempt func() error) (bool, error) {
-	return m.SwitchIf(expected, ModeOff, preempt)
-}
-
-func (m *Manager) SwitchOffIfWithPreempt(expected Mode, preempt func() error) (bool, error) {
-	return m.SwitchIf(expected, ModeOff, preempt)
-}
-
 func callModeTransitionHook(hook func() error) (err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {

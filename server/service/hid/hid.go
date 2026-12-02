@@ -567,24 +567,6 @@ func (h *Hid) Close() {
 	h.CloseNoLock()
 }
 
-func (h *Hid) WriteHid0(data []byte) {
-	if err := h.WriteKeyboardReport(data); err != nil {
-		reportWriteFailure("keyboard HID write failed", err)
-	}
-}
-
-func (h *Hid) WriteHid1(data []byte) {
-	if err := h.WriteRelativeMouseReport(data); err != nil {
-		reportWriteFailure("relative mouse HID write failed", err)
-	}
-}
-
-func (h *Hid) WriteHid2(data []byte) {
-	if err := h.WriteAbsoluteMouseReport(data); err != nil {
-		reportWriteFailure("absolute mouse HID write failed", err)
-	}
-}
-
 func (h *Hid) WriteKeyboardReport(data []byte) error {
 	if len(data) != KeyboardReportLen {
 		return fmt.Errorf("invalid keyboard report length: %d", len(data))

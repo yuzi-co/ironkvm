@@ -65,7 +65,7 @@ func TestHeartbeatTimeoutReleasesManualLease(t *testing.T) {
 	// timeout, and the switch then returns an error.
 	switchDone := make(chan error, 1)
 	go func() {
-		switchDone <- control.SwitchToPicoclaw(nil)
+		switchDone <- control.Switch(controlmode.ModePicoclaw, nil)
 	}()
 
 	if err := <-switchDone; err != nil {
