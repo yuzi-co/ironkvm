@@ -54,7 +54,7 @@ PIDFILE=/tmp/supervise.pid
 # can create a file there, and a PID planted by another account would make
 # stop kill that account's choice of process.
 pid_read() {
-    [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = 0 ] && cat "$1"
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && cat "$1"
 }
 
 # Escalation thresholds. Each takes an environment override in the same style as
