@@ -991,7 +991,8 @@ still sorts last, because `vidiag` follows `supervise` and `tailscaled`.
 | sources | `/var/log/messages`, and `/tmp/nanokvm-server.log` |
 | rotates at | 256KB |
 | stops after | 200 lines for each source in one boot, and says so in the log |
-| empties the server log at | 128KB |
+| empties the server log at | 128KB (`S98supervise` at 256KB, on every kernel) |
+| runs on | the vendor 5.10 kernel only |
 | control | `/etc/init.d/S98vidiag` with `start`, `stop` or `restart` |
 | tests | `tools/vidiag/test-vidiag.sh`, `tools/vidiag/test-restart-space.sh` |
 

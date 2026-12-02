@@ -1335,6 +1335,27 @@ else
 fi
 
 echo
+echo "===== the server log is bounded ====="
+sed -n '/^# --- server log ---$/,/^# --- end server log ---$/p' "$SV" > "$WORK/srvlog.sh"
+# trim_case <bytes or absent> <passes> <want: kept or emptied> <description>
+trim_case() {
+    f="$WORK/server.log"; rm -f "$f"
+    [ "$1" = absent ] || head -c "$1" /dev/zero > "$f"
+    msg=$(SERVER_LOG="$f" sh -c '. "$0"; i=0; while [ $i -lt "$1" ]; do trim_server_log; i=$((i + 1)); done' \
+        "$WORK/srvlog.sh" "$2" 2>&1)
+    size=0; [ -f "$f" ] && size=$(wc -c < "$f" | tr -d ' ')
+    [ "$size" -gt 262144 ] || [ "$size" = "$1" ] || [ "$1" = absent ] && got=kept || got=emptied
+    [ "$got" = "$3" ] && [ -z "$msg" ] && note "$4" OK \
+        || note "$4: $got ($size bytes) $msg" FAIL
+}
+trim_case 262145 6 emptied "a log over the limit is emptied on the sixth pass"
+trim_case 262145 5 kept    "and not on the passes before it"
+trim_case 262144 6 kept    "a log at the limit is kept"
+trim_case absent 6 kept    "no log yet, and no message"
+grep -q '^        trim_server_log$' "$SV" && note "the watch loop calls it" OK \
+    || note "the watch loop does not call trim_server_log" FAIL
+
+echo
 if [ "$fails" -eq 0 ]; then
     echo "===== all supervisor cases pass ====="
 else
