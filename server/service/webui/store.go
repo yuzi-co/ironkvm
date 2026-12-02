@@ -104,15 +104,8 @@ func (s *Store) releaseDir(id string) string {
 
 func (s *Store) readState() State {
 	var st State
-	data, err := os.ReadFile(filepath.Join(s.Root, stateFile))
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			log.Warnf("webui: cannot read %s: %v", stateFile, err)
-		}
-		return st
-	}
-	if err := json.Unmarshal(data, &st); err != nil {
-		log.Warnf("webui: %s does not parse, serving the bundled UI: %v", stateFile, err)
+	if _, err := atomicfile.ReadJSON(filepath.Join(s.Root, stateFile), &st); err != nil {
+		log.Warnf("webui: cannot read %s, serving the bundled UI: %v", stateFile, err)
 		return State{}
 	}
 	if st.Current != "" && !releaseIDPattern.MatchString(st.Current) {
@@ -127,11 +120,7 @@ func (s *Store) readState() State {
 // writeState replaces state.json by a rename, after the new content is on
 // disk.
 func (s *Store) writeState(st State) error {
-	data, err := json.Marshal(st)
-	if err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(filepath.Join(s.Root, stateFile), data, 0o644)
+	return atomicfile.WriteJSON(filepath.Join(s.Root, stateFile), st, 0o644)
 }
 
 func syncDir(dir string) {

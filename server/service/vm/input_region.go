@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -350,15 +349,5 @@ func readInputRegion(path string) (*proto.InputRegion, error) {
 }
 
 func writeInputRegion(path string, region proto.InputRegion) error {
-	data, err := json.Marshal(region)
-	if err != nil {
-		return err
-	}
-
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-
-	return atomicfile.WriteFile(path, data, 0o644)
+	return atomicfile.WriteJSON(path, region, 0o644)
 }

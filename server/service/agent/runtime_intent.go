@@ -1,11 +1,7 @@
 package agent
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -90,48 +86,24 @@ func (s *IntentStore) SetLastError(message string) error {
 }
 
 func (s *IntentStore) loadLocked() (RuntimeIntentStatus, error) {
-	data, err := os.ReadFile(s.path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return RuntimeIntentStatus{DesiredRunning: false}, nil
-		}
-		return RuntimeIntentStatus{DesiredRunning: false}, fmt.Errorf("read %s runtime intent: %w", s.title, err)
-	}
-
 	var intent RuntimeIntentStatus
-	if err := json.Unmarshal(data, &intent); err != nil {
+	found, err := atomicfile.ReadJSON(s.path, &intent)
+	if found && err != nil {
 		return RuntimeIntentStatus{
 			DesiredRunning: false,
 			LastError:      err.Error(),
 		}, fmt.Errorf("parse %s runtime intent: %w", s.title, err)
+	}
+	if err != nil {
+		return RuntimeIntentStatus{DesiredRunning: false}, fmt.Errorf("read %s runtime intent: %w", s.title, err)
 	}
 
 	return intent, nil
 }
 
 func (s *IntentStore) saveLocked(intent RuntimeIntentStatus) error {
-	dir := filepath.Dir(s.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create %s runtime intent directory: %w", s.title, err)
-	}
-
-	data, err := json.MarshalIndent(intent, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode %s runtime intent: %w", s.title, err)
-	}
-	data = append(data, '\n')
-
-	if err := atomicfile.WriteFile(s.path, data, 0o600); err != nil {
+	if err := atomicfile.WriteJSON(s.path, intent, 0o600); err != nil {
 		return fmt.Errorf("replace %s runtime intent: %w", s.title, err)
-	}
-
-	directory, err := os.Open(dir)
-	if err == nil {
-		if syncErr := directory.Sync(); syncErr != nil {
-			_ = directory.Close()
-			return fmt.Errorf("sync %s runtime intent directory: %w", s.title, syncErr)
-		}
-		_ = directory.Close()
 	}
 
 	return nil

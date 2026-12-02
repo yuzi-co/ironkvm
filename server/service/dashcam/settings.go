@@ -1,10 +1,7 @@
 package dashcam
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
 
 	"NanoKVM-Server/utils/atomicfile"
 )
@@ -94,15 +91,12 @@ func (s Settings) Validate() error {
 // does not have keeps its default.
 func Load(path string) (Settings, error) {
 	s := Defaults()
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return s, err
-	}
-	if err := json.Unmarshal(data, &s); err != nil {
+	found, err := atomicfile.ReadJSON(path, &s)
+	if found && err != nil {
 		return Defaults(), fmt.Errorf("%s is not valid JSON", path)
+	}
+	if !found {
+		return s, err
 	}
 	if err := s.Validate(); err != nil {
 		return Defaults(), fmt.Errorf("%s: %w", path, err)
@@ -115,9 +109,5 @@ func Save(path string, s Settings) error {
 	if err := s.Validate(); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(path, data, 0o644)
+	return atomicfile.WriteJSON(path, s, 0o644)
 }

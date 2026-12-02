@@ -2,7 +2,6 @@ package srt
 
 import (
 	"sort"
-	"sync"
 	"time"
 
 	gosrt "github.com/datarhei/gosrt"
@@ -14,41 +13,19 @@ import (
 	"NanoKVM-Server/service/stream/egress"
 )
 
-// settingsMu guards config's SRT block, which the owner can change while a
-// request reads it.
-var settingsMu sync.RWMutex
+// running is config's SRT block, which the owner can change while the server
+// runs.
+var running = config.NewBlock(func(c *config.Config) *config.SRT { return &c.SRT })
 
 // CurrentSettings returns the running settings, with the defaults filled in.
 func CurrentSettings() config.SRT {
-	settingsMu.RLock()
-	defer settingsMu.RUnlock()
-
-	return config.GetInstance().SRT.WithDefaults()
-}
-
-// saveSettings writes the settings to server.yaml. Tests replace it.
-var saveSettings = func(v config.SRT) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.SRT = v
-
-	return config.Write(conf)
+	return running.Get().WithDefaults()
 }
 
 // ApplySettings saves the settings to server.yaml and applies them to the
 // running configuration. The caller then calls Server.Apply.
 func ApplySettings(v config.SRT) error {
-	settingsMu.Lock()
-	defer settingsMu.Unlock()
-
-	if err := saveSettings(v); err != nil {
-		return err
-	}
-	config.GetInstance().SRT = v
-	return nil
+	return running.Set(v)
 }
 
 // Settings is what the settings page shows: the settings, and what the

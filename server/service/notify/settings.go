@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 
+	"NanoKVM-Server/authn"
 	"NanoKVM-Server/service/events"
 	"NanoKVM-Server/utils/atomicfile"
 )
@@ -210,6 +210,8 @@ func (s Settings) Validate() error {
 type Store struct {
 	path string
 	mu   sync.Mutex
+	// file is asked every few seconds while the signal is watched.
+	file authn.CachedFile[Settings]
 }
 
 // NewStore returns a store on path.
@@ -225,16 +227,14 @@ func (st *Store) Load() (Settings, error) {
 }
 
 func (st *Store) loadLocked() (Settings, error) {
-	data, err := os.ReadFile(st.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return Settings{}.WithDefaults(), nil
-	}
-	if err != nil {
+	s, err := st.file.Load(st.path, func(data []byte) (s Settings, err error) {
+		if json.Unmarshal(data, &s) != nil {
+			err = errors.New("the notification settings file is not valid JSON")
+		}
+		return s, err
+	})
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Settings{}, err
-	}
-	var s Settings
-	if err := json.Unmarshal(data, &s); err != nil {
-		return Settings{}, errors.New("the notification settings file is not valid JSON")
 	}
 	return s.WithDefaults(), nil
 }
@@ -264,17 +264,8 @@ func (st *Store) Update(fn func(*Settings) error) (Settings, error) {
 }
 
 func (st *Store) save(s Settings) error {
-	data, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-
-	dir := filepath.Dir(st.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(st.path, data, 0o600)
+	defer st.file.Forget()
+	return atomicfile.WriteJSON(st.path, s, 0o600)
 }
 
 // hint shows where a secret URL points without the part that is secret: the

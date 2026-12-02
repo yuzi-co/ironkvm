@@ -30,6 +30,7 @@ const (
 var (
 	errServerStopped = errors.New("the VNC server stopped")
 	errDisconnected  = errors.New("the session was ended from the settings page")
+	errAccessRevoked = errors.New("the login is no longer valid")
 	errSessionActive = errors.New("another VNC session is active")
 	errNoTight       = errors.New("the client does not support Tight encoding, which the server needs to send JPEG frames")
 	errPixelFormat   = errors.New("the client asked for a pixel format that cannot take JPEG frames")
@@ -141,7 +142,11 @@ func (s *session) serve() {
 	}
 
 	log.Infof("vnc: session from %s opened (%s %s)", s.remote, s.auth.method, s.auth.user)
+	// Closing a TLS connection waits for the peer to take the alert, so the
+	// end runs in a goroutine of its own.
+	release := s.srv.deps.Hold(s.auth.user, s.auth.valid, func() { go s.end(errAccessRevoked) })
 	err = s.run()
+	release()
 	s.end(err)
 
 	reason := s.endErr
@@ -156,7 +161,7 @@ func (s *session) serve() {
 // was made the open one, which the caller must undo if it then fails.
 func (s *session) handshake() (claimed bool, err error) {
 	// The slot is held for the handshake only, not for the session.
-	defer func() { <-s.srv.handshakes }()
+	defer s.srv.endHandshake(s.ip)
 
 	_ = s.conn.SetDeadline(time.Now().Add(handshakeTimeout))
 
@@ -271,6 +276,12 @@ func (s *session) read(input Input) error {
 		msgType, err := s.reader.ReadByte()
 		if err != nil {
 			return err
+		}
+		select {
+		case <-s.done:
+			// Ended while the close still waits on the client.
+			return net.ErrClosed
+		default:
 		}
 
 		switch msgType {

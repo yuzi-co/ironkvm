@@ -1,11 +1,7 @@
 package roommic
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"NanoKVM-Server/utils/atomicfile"
 )
@@ -53,16 +49,8 @@ func (s Settings) validate() error {
 // file that cannot be parsed also gives the defaults, which keep the
 // microphone off.
 func loadSettings() (Settings, error) {
-	data, err := os.ReadFile(SettingsFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return DefaultSettings(), nil
-	}
-	if err != nil {
-		return DefaultSettings(), err
-	}
-
 	settings := DefaultSettings()
-	if err := json.Unmarshal(data, &settings); err != nil {
+	if _, err := atomicfile.ReadJSON(SettingsFile, &settings); err != nil {
 		return DefaultSettings(), err
 	}
 	if err := settings.validate(); err != nil {
@@ -75,17 +63,7 @@ func loadSettings() (Settings, error) {
 // saveSettings writes the file through a temporary one, so a power cut leaves
 // the old choice or the new one and never half of either.
 func saveSettings(settings Settings) error {
-	data, err := json.Marshal(settings)
-	if err != nil {
-		return err
-	}
-
-	dir := filepath.Dir(SettingsFile)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-
-	return atomicfile.WriteFile(SettingsFile, append(data, '\n'), 0o644)
+	return atomicfile.WriteJSON(SettingsFile, settings, 0o644)
 }
 
 // Validate checks the settings against the limits the settings page applies.

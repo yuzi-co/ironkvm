@@ -5,7 +5,6 @@ import (
 	"os"
 	"regexp"
 	"strings"
-	"sync"
 
 	"NanoKVM-Server/config"
 	"NanoKVM-Server/utils/atomicfile"
@@ -15,41 +14,19 @@ import (
 // part of server.yaml, which is 0644, and nothing exports it.
 const PasswordFile = "/etc/kvm/nut.passwd"
 
-// settingsMu guards config's NUT block, which the owner can change while the
-// monitor reads it on every poll.
-var settingsMu sync.RWMutex
+// running is config's NUT block, which the owner can change while the server
+// runs.
+var running = config.NewBlock(func(c *config.Config) *config.NUT { return &c.NUT })
 
 // CurrentSettings returns the running settings, with the defaults filled in.
 func CurrentSettings() config.NUT {
-	settingsMu.RLock()
-	defer settingsMu.RUnlock()
-
-	return config.GetInstance().NUT.WithDefaults()
-}
-
-// saveSettings writes the settings to server.yaml. Tests replace it.
-var saveSettings = func(s config.NUT) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.NUT = s
-
-	return config.Write(conf)
+	return running.Get().WithDefaults()
 }
 
 // ApplySettings saves the settings to server.yaml and applies them to the
 // running server.
 func ApplySettings(s config.NUT) error {
-	settingsMu.Lock()
-	defer settingsMu.Unlock()
-
-	if err := saveSettings(s); err != nil {
-		return err
-	}
-	config.GetInstance().NUT = s
-	return nil
+	return running.Set(s)
 }
 
 // The shapes NUT accepts for the names. A UPS name and a user name are words
@@ -95,14 +72,8 @@ type FilePassword struct {
 
 // Get returns the password, empty when there is none.
 func (f FilePassword) Get() (string, error) {
-	data, err := os.ReadFile(f.Path)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimRight(string(data), "\n"), nil
+	password, _, err := atomicfile.ReadSecret(f.Path)
+	return password, err
 }
 
 // Set writes the password through a temporary file and a rename, so a reader

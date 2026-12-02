@@ -35,7 +35,7 @@ func APIKeyMiddleware(control *controlmode.Manager) gin.HandlerFunc {
 		c.Request.Header.Set(audit.ClientHeader, audit.ClientIP(c))
 
 		token, ok := extractBearer(c.GetHeader("Authorization"))
-		if !ok || cfg.APIKey == "" || subtle.ConstantTimeCompare([]byte(token), []byte(cfg.APIKey)) != 1 {
+		if !ok || cfg.APIKey == "" || subtle.ConstantTimeCompare([]byte(token), []byte(cfg.APIKey)) != 1 || !cfg.ownerMayUse() {
 			audit.Record(audit.Event{Actor: "mcp", Via: "mcp", IP: audit.ClientIP(c), Category: audit.CategoryAgent, Action: "auth", Outcome: audit.OutcomeDenied, Detail: "invalid MCP API key"})
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid MCP API key"})
 			c.Abort()

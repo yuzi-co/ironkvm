@@ -3,10 +3,7 @@ package authn
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -312,12 +309,8 @@ func (s *SessionStore) loadLocked() {
 	s.sessions = make(map[string]*LoginSession)
 	s.persisted = make(map[string]time.Time)
 
-	data, err := os.ReadFile(s.path)
-	if err != nil {
-		return
-	}
 	var db sessionDatabase
-	if err = json.Unmarshal(data, &db); err != nil || db.Version != sessionFileVersion {
+	if _, err := atomicfile.ReadJSON(s.path, &db); err != nil || db.Version != sessionFileVersion {
 		return
 	}
 	for index := range db.Sessions {
@@ -336,15 +329,7 @@ func (s *SessionStore) saveLocked() error {
 		sessions = append(sessions, *session)
 	}
 	sortSessions(sessions)
-	data, err := json.MarshalIndent(sessionDatabase{Version: sessionFileVersion, Sessions: sessions}, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-	if err = os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
-		return err
-	}
-	if err = atomicfile.WriteFile(s.path, data, 0o600); err != nil {
+	if err := atomicfile.WriteJSON(s.path, sessionDatabase{Version: sessionFileVersion, Sessions: sessions}, 0o600); err != nil {
 		return err
 	}
 	s.persisted = make(map[string]time.Time, len(sessions))

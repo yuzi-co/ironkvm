@@ -1,9 +1,6 @@
 package audit
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,7 +34,7 @@ func CurrentSettings() Settings {
 	fileMu.Lock()
 	defer fileMu.Unlock()
 	if !loaded {
-		_ = readJSON(SettingsFile, &settings)
+		_, _ = atomicfile.ReadJSON(SettingsFile, &settings)
 		loaded = true
 	}
 	return settings
@@ -47,33 +44,11 @@ func CurrentSettings() Settings {
 func SaveSettings(s Settings) error {
 	fileMu.Lock()
 	defer fileMu.Unlock()
-	if err := writeJSON(SettingsFile, s); err != nil {
+	if err := atomicfile.WriteJSON(SettingsFile, s, 0o644); err != nil {
 		return err
 	}
 	settings, loaded = s, true
 	return nil
-}
-
-func readJSON(path string, v any) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(data, v)
-}
-
-func writeJSON(path string, v any) error {
-	data, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(path, data, 0o644)
 }
 
 // Syslog formats an event as one line for the syslog forward.

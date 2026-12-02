@@ -78,14 +78,10 @@ func redfishEnabled() bool {
 
 // saveRedfishSetting writes the setting to server.yaml. Tests replace it.
 var saveRedfishSetting = func(enabled bool) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.Redfish.Enabled = &enabled
-
-	return config.Write(conf)
+	return config.Update(func(conf *config.Config) error {
+		conf.Redfish.Enabled = &enabled
+		return nil
+	})
 }
 
 // setRedfishEnabled saves the setting to server.yaml and applies it to the

@@ -15,6 +15,7 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +24,7 @@ import (
 
 	"NanoKVM-Server/authn"
 	"NanoKVM-Server/config"
+	"NanoKVM-Server/service/audit"
 )
 
 // The tests drive the server with an RFB client written here, over a real TCP
@@ -91,6 +93,20 @@ func (a fakeAccounts) Authenticate(username, password string) (*authn.User, bool
 	return nil, false, nil
 }
 
+func (a fakeAccounts) ValidateToken(username string, _ uint64) (*authn.User, error) {
+	if _, ok := a[username]; !ok {
+		return nil, authn.ErrUserNotFound
+	}
+	return &authn.User{Username: username, Enabled: true}, nil
+}
+
+// heldSession is what the server asked Hold to watch.
+type heldSession struct {
+	user  string
+	valid func() bool
+	end   func()
+}
+
 type fakeLimiter struct {
 	mu       sync.Mutex
 	failures []string
@@ -143,6 +159,7 @@ type harness struct {
 	settings config.VNC
 	limiter  *fakeLimiter
 	password *memoryPassword
+	audit    *audit.Store
 	// refuse stands in for an allowed networks setting that excludes the
 	// test client.
 	refuse atomic.Bool
@@ -150,6 +167,9 @@ type harness struct {
 	mu     sync.Mutex
 	frames []*fakeFrames
 	inputs []*fakeInput
+	held   []heldSession
+	// released counts the watches that were given up.
+	released int
 }
 
 func newHarness(t *testing.T, settings config.VNC) *harness {
@@ -161,6 +181,8 @@ func newHarness(t *testing.T, settings config.VNC) *harness {
 
 	h := &harness{settings: settings, limiter: &fakeLimiter{}, password: &memoryPassword{}}
 	cert := testCertificate(t)
+	h.audit = audit.NewStore(t.TempDir())
+	t.Cleanup(audit.UseStore(h.audit))
 
 	h.srv = New(Deps{
 		Settings:    h.getSettings,
@@ -180,8 +202,18 @@ func newHarness(t *testing.T, settings config.VNC) *harness {
 			h.mu.Unlock()
 			return in
 		},
-		Accounts:      fakeAccounts{"admin": "right-password", "guest": "right-password", "watcher": "right-password"},
-		Limiter:       h.limiter,
+		Accounts: fakeAccounts{"admin": "right-password", "guest": "right-password", "watcher": "right-password"},
+		Limiter:  h.limiter,
+		Hold: func(user string, valid func() bool, end func()) func() {
+			h.mu.Lock()
+			h.held = append(h.held, heldSession{user, valid, end})
+			h.mu.Unlock()
+			return func() {
+				h.mu.Lock()
+				h.released++
+				h.mu.Unlock()
+			}
+		},
 		ClientAllowed: func(net.Addr) bool { return !h.refuse.Load() },
 		Password:      h.password,
 		Certificate:   func() (*tls.Certificate, error) { return cert, nil },
@@ -855,4 +887,73 @@ func TestAClientOffTheAllowedNetworksIsClosed(t *testing.T) {
 
 	h.refuse.Store(false)
 	h.connect(t)
+}
+
+func (h *harness) logins(t *testing.T) []audit.Event {
+	t.Helper()
+	h.audit.Flush()
+	page, err := h.audit.Query(audit.Query{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return page.Events
+}
+
+func TestLoginsAreAudited(t *testing.T) {
+	h := newHarness(t, config.VNC{VNCAuth: true})
+	_ = h.password.Set("secret12")
+
+	login := func(username, password string) {
+		c := dial(t, h.addr)
+		c.securityTypes("RFB 003.008\n")
+		c.vencrypt(username, password)
+		_ = c.conn.Close()
+	}
+	login("admin", "wrong-password")
+	login("watcher", "right-password")
+	login("admin", "right-password")
+	c := dial(t, h.addr)
+	c.securityTypes("RFB 003.008\n")
+	c.write([]byte{securityVNCAuth})
+	c.read(16)
+	c.write(make([]byte, 16))
+	c.securityResult()
+
+	var got []string
+	for _, e := range h.logins(t) {
+		if e.Category != audit.CategoryAuth || e.Action != "login" || e.Via != "vnc" || e.IP != "127.0.0.1" {
+			t.Errorf("event %+v", e)
+		}
+		got = append(got, e.Actor+" "+e.Role+" "+e.Outcome)
+	}
+	slices.Sort(got)
+	want := []string{"admin  fail", "admin admin ok", "vnc  fail", "watcher  fail"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("audited %q, want %q", got, want)
+	}
+}
+
+// A host that opens connections and says nothing keeps half of the handshakes.
+func TestOneHostCannotTakeEveryHandshake(t *testing.T) {
+	h := newHarness(t, config.VNC{})
+	for range maxHandshakesPerHost {
+		dial(t, h.addr).read(12)
+	}
+	over := dial(t, h.addr)
+	if _, err := over.r.ReadByte(); err == nil {
+		t.Fatal("a host got more than its share of the handshakes")
+	}
+
+	for _, ip := range []string{"192.0.2.1", "192.0.2.2"} {
+		if !h.srv.beginHandshake(ip) {
+			t.Fatalf("%s was kept out", ip)
+		}
+	}
+	if h.srv.beginHandshake("192.0.2.3") {
+		t.Fatal("more handshakes than the limit")
+	}
+	h.srv.endHandshake("192.0.2.1")
+	if !h.srv.beginHandshake("192.0.2.3") {
+		t.Fatal("the place of a finished handshake was not given back")
+	}
 }

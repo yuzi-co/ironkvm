@@ -554,6 +554,9 @@ func resolveOIDCAccount(settings *oidcSettings, username string, groupRole authn
 		if err != nil {
 			return nil, "", oidcErrServer, "random"
 		}
+		if err = forgetKeysOfMissing(username); err != nil {
+			return nil, "", oidcErrServer, "remove old api keys: " + err.Error()
+		}
 		// The account is linked as it is made. When another login made it
 		// first, the link check below decides as for any existing account.
 		err = authn.DefaultStore.CreateOIDC(username, password, role, identity.issuer, identity.subject)

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -106,11 +107,14 @@ func normalize(n *yaml.Node, t reflect.Type) {
 	}
 }
 
-func normalizeMapping(n *yaml.Node, t reflect.Type) {
-	type field struct {
-		name string
-		typ  reflect.Type
-	}
+// field is a struct field as yaml.v3 names it.
+type field struct {
+	name string
+	typ  reflect.Type
+}
+
+// fieldsOf returns the fields of a struct type by their names in lower case.
+func fieldsOf(t reflect.Type) map[string]field {
 	fields := make(map[string]field)
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)
@@ -123,6 +127,45 @@ func normalizeMapping(n *yaml.Node, t reflect.Type) {
 		}
 		fields[strings.ToLower(name)] = field{name, f.Type}
 	}
+	return fields
+}
+
+// keepUnknown adds to out, which was encoded from a value of type t, the keys
+// of from that t does not have. An older server saving a setting then keeps
+// what a newer one wrote. A value that uses an alias is dropped, because the
+// anchor it names may not be in the new file.
+func keepUnknown(out, from *yaml.Node, t reflect.Type) {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct || out.Kind != yaml.MappingNode || from.Kind != yaml.MappingNode {
+		return
+	}
+
+	fields := fieldsOf(t)
+	for i := 0; i+1 < len(from.Content); i += 2 {
+		k, v := from.Content[i], from.Content[i+1]
+		f, known := fields[strings.ToLower(k.Value)]
+		if !known {
+			if !hasAlias(k) && !hasAlias(v) {
+				out.Content = append(out.Content, k, v)
+			}
+			continue
+		}
+		for j := 0; j+1 < len(out.Content); j += 2 {
+			if out.Content[j].Value == f.name {
+				keepUnknown(out.Content[j+1], v, f.typ)
+			}
+		}
+	}
+}
+
+func hasAlias(n *yaml.Node) bool {
+	return n.Kind == yaml.AliasNode || slices.ContainsFunc(n.Content, hasAlias)
+}
+
+func normalizeMapping(n *yaml.Node, t reflect.Type) {
+	fields := fieldsOf(t)
 
 	// at is where each field's pair went in out, and given the key as the
 	// file wrote it.

@@ -24,8 +24,13 @@ import (
 
 // maxHandshakes bounds the handshakes that run at once. Each TLS handshake
 // costs the single core a public-key operation, and a password check a bcrypt,
-// so a flood of connections must not queue up behind them.
-const maxHandshakes = 4
+// so a flood of connections must not queue up behind them. One address gets half
+// of them, so a host that opens connections and says nothing does not keep the
+// others out.
+const (
+	maxHandshakes        = 4
+	maxHandshakesPerHost = 2
+)
 
 // FrameSubscription is a viewer of the MJPEG stream. mjpeg.Subscription is
 // the one the server runs with.
@@ -35,10 +40,11 @@ type FrameSubscription interface {
 	Close()
 }
 
-// Accounts checks a username and a password. authn.Store is the one the server
-// runs with.
+// Accounts checks a username and a password, and later whether the account is
+// still as it was. authn.Store is the one the server runs with.
 type Accounts interface {
 	Authenticate(username, password string) (*authn.User, bool, error)
+	ValidateToken(username string, tokenVersion uint64) (*authn.User, error)
 }
 
 // Limiter is the web login's brute-force limit. redfish.LoginLimiter is the
@@ -95,6 +101,10 @@ type Deps struct {
 	Limiter      Limiter
 	FailureDelay time.Duration
 	Password     PasswordStore
+	// Hold watches an open session: end is called once valid no longer holds,
+	// or when the user's other sessions are revoked. release stops the watch.
+	// middleware.HoldSession is the one the server runs with.
+	Hold func(user string, valid func() bool, end func()) (release func())
 	// ClientAllowed reports whether a client at this address may connect.
 	// One it refuses is closed before the handshake. Nil allows every
 	// address.
@@ -122,9 +132,10 @@ type Server struct {
 	listenErr string
 	active    *session
 	lastError string
+	// handshakes counts the handshakes that run, by address.
+	handshakes map[string]int
 
-	handshakes chan struct{}
-	sleep      func(time.Duration)
+	sleep func(time.Duration)
 }
 
 func New(deps Deps) *Server {
@@ -136,7 +147,7 @@ func New(deps Deps) *Server {
 	}
 	return &Server{
 		deps:       deps,
-		handshakes: make(chan struct{}, maxHandshakes),
+		handshakes: map[string]int{},
 		sleep:      time.Sleep,
 	}
 }
@@ -224,15 +235,39 @@ func (s *Server) accept(listener net.Listener) {
 			continue
 		}
 
-		select {
-		case s.handshakes <- struct{}{}:
-		default:
+		sess := newSession(s, conn)
+		if !s.beginHandshake(sess.ip) {
 			log.Debugf("vnc: refused %s, too many handshakes", conn.RemoteAddr())
 			_ = conn.Close()
 			continue
 		}
 
-		go newSession(s, conn).serve()
+		go sess.serve()
+	}
+}
+
+// beginHandshake takes a place for a handshake with ip, if there is one.
+func (s *Server) beginHandshake(ip string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	total := 0
+	for _, n := range s.handshakes {
+		total += n
+	}
+	if total >= maxHandshakes || s.handshakes[ip] >= maxHandshakesPerHost {
+		return false
+	}
+	s.handshakes[ip]++
+	return true
+}
+
+func (s *Server) endHandshake(ip string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.handshakes[ip]--; s.handshakes[ip] == 0 {
+		delete(s.handshakes, ip)
 	}
 }
 

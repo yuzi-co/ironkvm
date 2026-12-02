@@ -65,14 +65,14 @@ func newCertFixture(t *testing.T) *certFixture {
 	f := &certFixture{t: t, dir: t.TempDir()}
 	f.conf.Proto = "https"
 
-	saved := []any{uploadedCertFile, uploadedKeyFile, generatedCert, generatedKey, readTLSConfig, writeTLSConfig, ensureSelfCert, certIdentity, servingCert}
+	saved := []any{uploadedCertFile, uploadedKeyFile, generatedCert, generatedKey, readTLSConfig, updateTLSConfig, ensureSelfCert, certIdentity, servingCert}
 	t.Cleanup(func() {
 		uploadedCertFile = saved[0].(string)
 		uploadedKeyFile = saved[1].(string)
 		generatedCert = saved[2].(string)
 		generatedKey = saved[3].(string)
 		readTLSConfig = saved[4].(func() (*config.Config, error))
-		writeTLSConfig = saved[5].(func(*config.Config) error)
+		updateTLSConfig = saved[5].(func(func(*config.Config) error) error)
 		ensureSelfCert = saved[6].(func() error)
 		certIdentity = saved[7].(func() utils.CertIdentity)
 		servingCert = saved[8].(*utils.ServingCert)
@@ -86,9 +86,8 @@ func newCertFixture(t *testing.T) *certFixture {
 		copy := f.conf
 		return &copy, nil
 	}
-	writeTLSConfig = func(conf *config.Config) error {
-		f.conf = *conf
-		return nil
+	updateTLSConfig = func(fn func(*config.Config) error) error {
+		return fn(&f.conf)
 	}
 	ensureSelfCert = func() error {
 		if _, err := os.Stat(generatedCert); err == nil {

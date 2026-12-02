@@ -26,14 +26,10 @@ func PowerLEDConnected() bool {
 
 // savePowerLEDSetting writes the setting to server.yaml. Tests replace it.
 var savePowerLEDSetting = func(connected bool) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-
-	conf.HardwareSettings.PowerLED = connected
-
-	return config.Write(conf)
+	return config.Update(func(conf *config.Config) error {
+		conf.HardwareSettings.PowerLED = connected
+		return nil
+	})
 }
 
 func (s *Service) GetPowerLED(c *gin.Context) {

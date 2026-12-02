@@ -16,18 +16,15 @@ import (
 // Each WebRTC session reads it when it starts, so a save applies to the next
 // viewer without a restart.
 
-// saveStunMutex serialises saves, which read and rewrite server.yaml.
+// saveStunMutex keeps the saved setting and the running one the same.
 var saveStunMutex sync.Mutex
 
 // saveStun writes the setting to server.yaml. A var for the tests.
 var saveStun = func(stun string) error {
-	conf, err := config.Read()
-	if err != nil {
-		return err
-	}
-	conf.Stun = stun
-
-	return config.Write(conf)
+	return config.Update(func(conf *config.Config) error {
+		conf.Stun = stun
+		return nil
+	})
 }
 
 func (s *Service) GetStun(c *gin.Context) {

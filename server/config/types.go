@@ -1,5 +1,7 @@
 package config
 
+import "gopkg.in/yaml.v3"
+
 type Config struct {
 	Proto          string   `yaml:"proto"`
 	Host           string   `yaml:"host"`
@@ -82,6 +84,10 @@ type Config struct {
 	// Hardware holds the board's pins, derived from its version at start. It
 	// is never read from or written to server.yaml.
 	Hardware Hardware `yaml:"-"`
+
+	// source is the file a configuration was parsed from, for the keys in it
+	// that this server does not know (Encode).
+	source *yaml.Node
 }
 
 // HardwareSettings are the wiring choices the owner makes.

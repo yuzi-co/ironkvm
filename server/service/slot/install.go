@@ -2,7 +2,6 @@ package slot
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -182,23 +181,16 @@ func alive(pid int) bool {
 }
 
 func readJob() (Job, bool) {
-	data, err := os.ReadFile(JobFile)
-	if err != nil {
-		return Job{}, false
-	}
 	var job Job
-	if json.Unmarshal(data, &job) != nil {
+	found, err := atomicfile.ReadJSON(JobFile, &job)
+	if !found || err != nil {
 		return Job{}, false
 	}
 	return job, true
 }
 
 func writeJob(job Job) error {
-	data, err := json.Marshal(job)
-	if err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(JobFile, data, 0o600)
+	return atomicfile.WriteJSON(JobFile, job, 0o600)
 }
 
 // lastLogLine is the tool's reason for an install that ended without saying

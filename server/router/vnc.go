@@ -42,6 +42,7 @@ func vncRouter(r *gin.Engine) {
 		// The web login waits as long after a wrong password.
 		FailureDelay: 2 * time.Second,
 		Password:     vnc.FilePassword{Path: vnc.PasswordFile},
+		Hold:         middleware.HoldSession,
 		Certificate:  servingCertificate,
 
 		Name: vncDesktopName,

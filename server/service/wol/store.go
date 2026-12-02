@@ -246,12 +246,8 @@ func (s *Store) writeOptions(opts map[string]Options) error {
 			delete(opts, mac)
 		}
 	}
-	data, err := json.MarshalIndent(opts, "", "  ")
-	if err != nil {
-		return err
-	}
 
-	return writeFile(s.optPath, append(data, '\n'), 0o600)
+	return atomicfile.WriteJSON(s.optPath, opts, 0o600)
 }
 
 // writeFile replaces path, making its directory first: /etc/kvm/cache does

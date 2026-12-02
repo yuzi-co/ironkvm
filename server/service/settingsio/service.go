@@ -7,14 +7,12 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	log "github.com/sirupsen/logrus"
-)
 
-// importMu keeps two imports from interleaving their writes.
-var importMu sync.Mutex
+	"NanoKVM-Server/config"
+)
 
 // Export reads every section from the board. A section that cannot be read
 // is left out of the file and named in skipped, so one damaged file does not
@@ -200,10 +198,16 @@ func (e *ImportError) Error() string {
 // section this server knows. Every chosen section is checked before the first
 // write, and one that fails stops the whole import. It returns the sections
 // it wrote. The running services keep their settings until the next start.
-func (d *Device) Import(doc *Document, chosen []string) ([]string, error) {
-	importMu.Lock()
-	defer importMu.Unlock()
+// Nothing else changes server.yaml meanwhile, another import included.
+func (d *Device) Import(doc *Document, chosen []string) (applied []string, err error) {
+	err = config.Exclusive(func() error {
+		applied, err = d.importSections(doc, chosen)
+		return err
+	})
+	return applied, err
+}
 
+func (d *Device) importSections(doc *Document, chosen []string) ([]string, error) {
 	snap := d.snapshot()
 	items, _ := decodeAll(snap, doc)
 

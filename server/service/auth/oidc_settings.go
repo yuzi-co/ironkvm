@@ -1,11 +1,9 @@
 package auth
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"unicode"
@@ -107,17 +105,11 @@ func loadOIDCSettings() (oidcSettings, error) {
 
 func loadOIDCSettingsLocked() (oidcSettings, error) {
 	s := defaultOIDCSettings()
-	data, err := os.ReadFile(oidcSettingsFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return s, err
-	}
-	if err = json.Unmarshal(data, &s); err != nil {
+	found, err := atomicfile.ReadJSON(oidcSettingsFile, &s)
+	if found && err != nil {
 		return defaultOIDCSettings(), fmt.Errorf("parse %s: %w", oidcSettingsFile, err)
 	}
-	return s, nil
+	return s, err
 }
 
 func saveOIDCSettings(s oidcSettings) error {
@@ -127,11 +119,7 @@ func saveOIDCSettings(s oidcSettings) error {
 }
 
 func saveOIDCSettingsLocked(s oidcSettings) error {
-	data, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(oidcSettingsFile, append(data, '\n'), 0o600)
+	return atomicfile.WriteJSON(oidcSettingsFile, s, 0o600)
 }
 
 // useOIDCSettingsFile points the settings at path, for tests.

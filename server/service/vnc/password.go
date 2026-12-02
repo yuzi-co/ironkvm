@@ -2,8 +2,6 @@ package vnc
 
 import (
 	"errors"
-	"os"
-	"strings"
 
 	"NanoKVM-Server/utils/atomicfile"
 )
@@ -40,18 +38,7 @@ type FilePassword struct {
 }
 
 func (f FilePassword) Get() (string, bool, error) {
-	data, err := os.ReadFile(f.Path)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	password := strings.TrimRight(string(data), "\n")
-	if password == "" {
-		return "", false, nil
-	}
-	return password, true, nil
+	return atomicfile.ReadSecret(f.Path)
 }
 
 // Set writes the password through a temporary file and a rename, so a reader

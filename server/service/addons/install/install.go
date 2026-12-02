@@ -238,17 +238,13 @@ func download(ctx context.Context, client *upstream.Client, url string, m Manife
 // writeRecord writes installed.json, keeping the one it replaces beside it
 // for Rollback.
 func writeRecord(dir string, rec Installed) error {
-	data, err := json.MarshalIndent(rec, "", "  ")
-	if err != nil {
-		return err
-	}
 	path := filepath.Join(dir, recordFile)
 	if rec.Image != "" {
 		_ = os.Rename(path, filepath.Join(dir, previousFile))
 	} else {
 		_ = os.Remove(filepath.Join(dir, previousFile))
 	}
-	return atomicfile.WriteFile(path, append(data, '\n'), 0o644)
+	return atomicfile.WriteJSON(path, rec, 0o644)
 }
 
 // copyLicences replaces dir/licenses with the staged licence files, so the

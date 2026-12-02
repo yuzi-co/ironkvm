@@ -1,7 +1,6 @@
 package wireguard
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 
@@ -15,14 +14,7 @@ var configFile = "/etc/kvm/wireguard.json"
 // Load returns the stored configuration; a board without one has none.
 func Load() (Config, error) {
 	var c Config
-	data, err := os.ReadFile(configFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return c, nil
-	}
-	if err != nil {
-		return c, err
-	}
-	err = json.Unmarshal(data, &c)
+	_, err := atomicfile.ReadJSON(configFile, &c)
 	return c, err
 }
 
@@ -30,11 +22,7 @@ func Load() (Config, error) {
 // over the stored one, so the key is never readable by others, not even for
 // a moment, and a crash leaves either the old file or the new one.
 func Save(c Config) error {
-	data, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(configFile, append(data, '\n'), 0o600)
+	return atomicfile.WriteJSON(configFile, c, 0o600)
 }
 
 // Remove deletes the stored configuration.

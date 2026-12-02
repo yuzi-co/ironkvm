@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 
-	"gopkg.in/yaml.v3"
-
 	"NanoKVM-Server/config"
 )
 
@@ -46,12 +44,7 @@ func (s *snapshot) config() (*config.Config, error) {
 		if err != nil {
 			s.confErr = err
 		} else {
-			var conf config.Config
-			if err := yaml.Unmarshal(data, &conf); err != nil {
-				s.confErr = errors.New("server.yaml is not valid YAML")
-			} else {
-				s.conf = &conf
-			}
+			s.conf, s.confErr = config.Parse(data)
 		}
 	}
 	return s.conf, s.confErr
@@ -124,7 +117,7 @@ func (p *plan) changes() (map[string]fileChange, error) {
 		out[path] = change
 	}
 	if p.conf != nil {
-		data, err := yaml.Marshal(p.conf)
+		data, err := p.conf.Encode()
 		if err != nil {
 			return nil, err
 		}

@@ -2,10 +2,8 @@ package download
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/url"
-	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -50,8 +48,8 @@ func bootMenuPath() string { return filepath.Join(imageDir, netboot.BootMenuISON
 // the ISO over HTTPS.
 func readBootMenuRecord() (bootMenu, bool) {
 	var rec bootMenu
-	data, err := os.ReadFile(bootMenuRecordPath)
-	if err != nil || json.Unmarshal(data, &rec) != nil {
+	found, err := atomicfile.ReadJSON(bootMenuRecordPath, &rec)
+	if !found || err != nil {
 		return bootMenu{}, false
 	}
 	u, err := url.Parse(rec.URL)
@@ -157,14 +155,7 @@ func (s *Service) updateBootMenu(ctx context.Context, next bootMenu, progress fu
 }
 
 func writeBootMenuRecord(rec bootMenu) error {
-	data, err := json.MarshalIndent(rec, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(bootMenuRecordPath), 0o755); err != nil {
-		return err
-	}
-	if err := atomicfile.WriteFile(bootMenuRecordPath, data, 0o644); err != nil {
+	if err := atomicfile.WriteJSON(bootMenuRecordPath, rec, 0o644); err != nil {
 		log.Errorf("record the netboot.xyz ISO's release: %s", err)
 		return err
 	}

@@ -47,6 +47,9 @@ func apiKeyRouter(t *testing.T) *gin.Engine {
 	keys.GET("/api/auth/api-keys", service.GetAPIKeys)
 	keys.POST("/api/auth/api-keys", service.CreateAPIKey)
 	keys.DELETE("/api/auth/api-keys/:id", service.DeleteAPIKey)
+	users := router.Group("/").Use(middleware.CheckSession(), middleware.RequireRole(authn.RoleAdmin))
+	users.POST("/api/auth/users", service.CreateUser)
+	users.DELETE("/api/auth/users/:username", service.DeleteUser)
 	return router
 }
 
@@ -109,5 +112,58 @@ func TestAnAdministratorSeesEveryKeyWithItsOwnerAndCanRevokeIt(t *testing.T) {
 
 	if listed := apiKeyCall(t, router, http.MethodGet, "/api/auth/api-keys", nil, aliceCookie).Data.Keys; len(listed) != 0 {
 		t.Fatalf("alice still holds %+v after admin revoked her key", listed)
+	}
+}
+
+// A key names its owner, so one that outlived its account would work for the
+// next account of that name.
+func TestDeletingAnAccountDeletesItsKeys(t *testing.T) {
+	router := apiKeyRouter(t)
+	adminCookie := loginCookie(t, router, "admin", "admin")
+	if _, _, err := apikey.Create("hers", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := apikey.Create("other", "admin"); err != nil {
+		t.Fatal(err)
+	}
+
+	if rsp := apiKeyCall(t, router, http.MethodDelete, "/api/auth/users/alice", nil, adminCookie); rsp.Code != 0 {
+		t.Fatalf("delete returned code %d", rsp.Code)
+	}
+	keys, err := apikey.ListAll()
+	if err != nil || len(keys) != 1 || keys[0].Name != "other" {
+		t.Fatalf("keys after the delete %+v, %v", keys, err)
+	}
+}
+
+func TestANewAccountDoesNotInheritKeys(t *testing.T) {
+	router := apiKeyRouter(t)
+	adminCookie := loginCookie(t, router, "admin", "admin")
+	create := func(username string) int {
+		return apiKeyCall(t, router, http.MethodPost, "/api/auth/users", map[string]any{
+			"username": username, "password": encryptForRequest("valid-password"), "role": "user",
+		}, adminCookie).Code
+	}
+
+	// Left by an account that an earlier server deleted.
+	if _, _, err := apikey.Create("left", "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if code := create("bob"); code != 0 {
+		t.Fatalf("create returned code %d", code)
+	}
+	if keys, err := apikey.List("bob"); err != nil || len(keys) != 0 {
+		t.Fatalf("the new account has %+v, %v", keys, err)
+	}
+
+	// Creating a name that is taken takes nothing from its owner.
+	if _, _, err := apikey.Create("hers", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if code := create("alice"); code == 0 {
+		t.Fatal("created an account that exists")
+	}
+	if keys, err := apikey.List("alice"); err != nil || len(keys) != 1 {
+		t.Fatalf("alice has %+v, %v", keys, err)
 	}
 }
