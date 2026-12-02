@@ -12,6 +12,7 @@ import (
 	"io"
 
 	"NanoKVM-Server/authn"
+	"NanoKVM-Server/service/audit"
 
 	log "github.com/sirupsen/logrus"
 )
@@ -107,6 +108,7 @@ func (s *session) vncAuth() (authResult, error) {
 	const limiterName = ":vnc"
 	check, ok := s.srv.deps.Limiter.Begin(s.ip, limiterName)
 	if !ok {
+		s.recordLogin("", nil, errAuthFailed)
 		return authResult{}, errAuthFailed
 	}
 	defer check.Done()
@@ -117,9 +119,11 @@ func (s *session) vncAuth() (authResult, error) {
 	if subtle.ConstantTimeCompare(expected, response) != 1 {
 		check.Failed()
 		s.srv.sleep(s.srv.deps.FailureDelay)
+		s.recordLogin("", nil, errAuthFailed)
 		return authResult{}, errAuthFailed
 	}
 	check.Succeeded()
+	s.recordLogin("", nil, nil)
 	return authResult{method: methodVNC, valid: func() bool {
 		current, ok, err := s.srv.deps.Password.Get()
 		return err == nil && ok && current == password && s.srv.deps.Settings().VNCAuth
@@ -188,6 +192,7 @@ func (s *session) vencrypt() (authResult, error) {
 	password := string(credentials[lengths[0]:])
 
 	user, err := s.checkPassword(username, password)
+	s.recordLogin(username, user, err)
 	if err != nil {
 		return authResult{}, err
 	}
@@ -197,6 +202,30 @@ func (s *session) vencrypt() (authResult, error) {
 		_, err := s.srv.deps.Accounts.ValidateToken(username, user.TokenVersion)
 		return err == nil
 	}}, nil
+}
+
+// recordLogin writes a login to the audit log. The plain method has no account,
+// so its actor is the protocol.
+func (s *session) recordLogin(username string, user *authn.User, err error) {
+	e := audit.Event{
+		Actor:    username,
+		Via:      "vnc",
+		IP:       s.ip,
+		Category: audit.CategoryAuth,
+		Action:   "login",
+		Target:   "vnc",
+		Outcome:  audit.OutcomeOK,
+	}
+	if username == "" {
+		e.Actor = "vnc"
+	}
+	if user != nil {
+		e.Role = string(user.Role)
+	}
+	if err != nil {
+		e.Outcome, e.Detail = audit.OutcomeFail, err.Error()
+	}
+	audit.Record(e)
 }
 
 // checkPassword checks an account's credentials under the web login's

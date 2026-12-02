@@ -161,7 +161,7 @@ func (s *session) serve() {
 // was made the open one, which the caller must undo if it then fails.
 func (s *session) handshake() (claimed bool, err error) {
 	// The slot is held for the handshake only, not for the session.
-	defer func() { <-s.srv.handshakes }()
+	defer s.srv.endHandshake(s.ip)
 
 	_ = s.conn.SetDeadline(time.Now().Add(handshakeTimeout))
 
