@@ -277,7 +277,7 @@ func TestAKeyFollowsItsOwnersGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	control := controlmode.NewManager(filepath.Join(t.TempDir(), "mode"), controlmode.ModeOff)
-	if err := control.SwitchToMCP(nil); err != nil {
+	if err := control.Switch(controlmode.ModeMCP, nil); err != nil {
 		t.Fatal(err)
 	}
 	gin.SetMode(gin.TestMode)
