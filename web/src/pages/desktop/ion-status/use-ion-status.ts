@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/auth.ts';
 
 import * as api from '@/api/vm.ts';
 
@@ -12,11 +13,15 @@ import type { IonStatus } from './model';
 // request succeeds or fails. A broken endpoint must not cost the operator their
 // video.
 export function useIonStatus() {
+  // The server tells a viewer nothing of the memory, so there is no answer to
+  // hold the stream for.
+  const isViewer = useAuth().account.role === 'viewer';
   const [status, setStatus] = useState<IonStatus | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isViewer);
   const [overridden, setOverridden] = useState(false);
 
   useEffect(() => {
+    if (isViewer) return;
     let live = true;
 
     api
@@ -35,7 +40,7 @@ export function useIonStatus() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [isViewer]);
 
   const holdStream = loading || (status?.verdict === 'critical' && !overridden);
 

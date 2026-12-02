@@ -331,7 +331,7 @@ export const Desktop = () => {
         {!isViewer && <InputDisconnectedWarning />}
         <ViewOnlyBadge />
         <FailsafeBanner />
-        <SequenceBanner />
+        {!isViewer && <SequenceBanner />}
         <PowerConfirmPrompt />
         <MacroEditor />
       </OverlayBoundary>
@@ -427,9 +427,11 @@ export const Desktop = () => {
         <LazyVirtualKeyboard />
       </OverlayBoundary>
 
-      <OverlayBoundary name="paste">
-        <Paste />
-      </OverlayBoundary>
+      {!isViewer && (
+        <OverlayBoundary name="paste">
+          <Paste />
+        </OverlayBoundary>
+      )}
 
       <OverlayBoundary name="ocr">
         <Ocr />
