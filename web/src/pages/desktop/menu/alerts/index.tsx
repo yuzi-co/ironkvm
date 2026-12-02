@@ -17,7 +17,7 @@ import { formatBytes, healthAlerts, worstSeverity } from '@/lib/health.ts';
 import type { Alert, Health } from '@/lib/health.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
 import { settingsOpenRequestAtom } from '@/jotai/settings.ts';
-import { useCan } from '@/hooks/useCan.ts';
+import { useAccess } from '@/hooks/useAccess.ts';
 
 import { useStreamState } from '../screen/use-stream-state.ts';
 
@@ -68,7 +68,7 @@ export const Alerts = () => {
   const health = useHealth();
   const stream = useStreamState();
   const requestSettings = useSetAtom(settingsOpenRequestAtom);
-  const canOpenVpn = useCan()('vpn');
+  const canOpenVpn = useAccess().tab('vpn');
 
   const alerts = healthAlerts(health, stream);
   const worst = worstSeverity(alerts);
