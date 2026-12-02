@@ -23,10 +23,11 @@ import type {
   WatchdogStatus
 } from '@/api/watchdog.ts';
 import { describeFailure } from '@/lib/feedback.ts';
-import { pollWhileVisible } from '@/lib/visible-poll.ts';
+import { usePolledState } from '@/hooks/usePolledState.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
+import { useSettingsForm } from '../components/use-settings-form.ts';
 
 // The detector state changes with every sample, which the server takes every
 // 10 seconds.
@@ -51,6 +52,10 @@ function formatTime(value?: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
+function clean(draft: WatchdogSettings): WatchdogSettings {
+  return { ...draft, pingHost: draft.pingHost.trim() };
+}
+
 const statusColors: Record<WatchdogStatus, string> = {
   off: 'default',
   watching: 'green',
@@ -66,42 +71,24 @@ const statusColors: Record<WatchdogStatus, string> = {
 export const Watchdog = () => {
   const { t } = useTranslation();
   const [modal, contextHolder] = Modal.useModal();
-  const [settings, setSettings] = useState<WatchdogSettings | null>(null);
-  const [draft, setDraft] = useState<WatchdogSettings | null>(null);
-  const [state, setState] = useState<WatchdogState | null>(null);
+  const {
+    data: state,
+    isStale,
+    refresh: getState
+  } = usePolledState<WatchdogState>(api.getWatchdogState, statePollMs);
+  const { settings, draft, edited, isDirty, isSaving, update, save } = useSettingsForm<
+    WatchdogSettings,
+    WatchdogSettings
+  >({
+    load: api.getWatchdogSettings,
+    draftOf: (s) => s,
+    clean,
+    failed: t('settings.watchdog.failed'),
+    saved: t('settings.watchdog.saved'),
+    onSaved: getState
+  });
   const [entries, setEntries] = useState<WatchdogEntry[]>([]);
-  const [isSaving, setIsSaving] = useState(false);
   const [isLoadingLog, setIsLoadingLog] = useState(false);
-  // Set when the last poll failed, so the state shown may be old.
-  const [isStale, setIsStale] = useState(false);
-
-  const getSettings = useCallback(() => {
-    api
-      .getWatchdogSettings()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(t('settings.watchdog.failed'));
-          return;
-        }
-        setSettings(rsp.data);
-        setDraft(rsp.data);
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.watchdog.failed'))));
-  }, [t]);
-
-  const getState = useCallback(() => {
-    api
-      .getWatchdogState()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          setIsStale(true);
-          return;
-        }
-        setState(rsp.data);
-        setIsStale(false);
-      })
-      .catch(() => setIsStale(true));
-  }, []);
 
   // getLog clears the loading flag; refreshLog is what sets it.
   const getLog = useCallback(() => {
@@ -119,12 +106,8 @@ export const Watchdog = () => {
   }, [t]);
 
   useEffect(() => {
-    getSettings();
-    getState();
     getLog();
-
-    return pollWhileVisible(getState, statePollMs);
-  }, [getSettings, getState, getLog]);
+  }, [getLog]);
 
   function refreshLog() {
     setIsLoadingLog(true);
@@ -132,22 +115,8 @@ export const Watchdog = () => {
     getLog();
   }
 
-  function save(next: WatchdogSettings) {
-    setIsSaving(true);
-    api
-      .setWatchdogSettings(next)
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.watchdog.failed')));
-          return;
-        }
-        setSettings(next);
-        setDraft((current) => (current ? { ...current, enabled: next.enabled } : next));
-        message.success(t('settings.watchdog.saved'));
-        getState();
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.watchdog.failed'))))
-      .finally(() => setIsSaving(false));
+  function saveAll(next: WatchdogSettings, keep?: (keyof WatchdogSettings)[]) {
+    save(api.setWatchdogSettings(next), { next, keep });
   }
 
   // Without the power LED the watchdog takes a host that was shut down on
@@ -158,7 +127,7 @@ export const Watchdog = () => {
   function setEnabled(enabled: boolean) {
     if (!settings) return;
     if (!enabled || ledConnected) {
-      save({ ...settings, enabled });
+      saveAll({ ...settings, enabled }, ['enabled']);
       return;
     }
 
@@ -177,32 +146,19 @@ export const Watchdog = () => {
       okText: t('settings.watchdog.noLedConfirmOk'),
       okButtonProps: { danger: true },
       cancelText: t('settings.watchdog.cancel'),
-      onOk: () => save({ ...settings, enabled: true })
+      onOk: () => saveAll({ ...settings, enabled: true }, ['enabled'])
     });
   }
 
-  function update<K extends keyof WatchdogSettings>(key: K, value: WatchdogSettings[K]) {
-    setDraft((current) => (current ? { ...current, [key]: value } : current));
-  }
-
-  const pingHost = draft?.pingHost.trim() ?? '';
-  const isPingValid = pingHost === '' || isIPAddress(pingHost);
-  const isDirty =
-    !!draft &&
-    !!settings &&
-    (draft.timeoutMinutes !== settings.timeoutMinutes ||
-      draft.action !== settings.action ||
-      draft.cooldownMinutes !== settings.cooldownMinutes ||
-      draft.maxPerHour !== settings.maxPerHour ||
-      pingHost !== settings.pingHost);
+  const isPingValid = !edited || edited.pingHost === '' || isIPAddress(edited.pingHost);
 
   function saveDraft() {
-    if (!draft || !settings || !isPingValid) return;
-    if (settings.enabled && draft.action === 'power' && !ledConnected) {
+    if (!edited || !settings || !isPingValid) return;
+    if (settings.enabled && edited.action === 'power' && !ledConnected) {
       message.error(t('settings.watchdog.powerNeedsLed'));
       return;
     }
-    save({ ...draft, enabled: settings.enabled, pingHost });
+    saveAll({ ...edited, enabled: settings.enabled });
   }
 
   function formatDuration(seconds: number) {
@@ -289,7 +245,7 @@ export const Watchdog = () => {
                 precision={0}
                 value={draft.timeoutMinutes}
                 addonAfter={t('settings.watchdog.minutes')}
-                onChange={(value) => update('timeoutMinutes', value ?? 1)}
+                onChange={(value) => update({ timeoutMinutes: value ?? 1 })}
               />
             </div>
 
@@ -311,7 +267,7 @@ export const Watchdog = () => {
                     disabled: !ledConnected && draft.action !== 'power'
                   }
                 ]}
-                onChange={(value) => update('action', value)}
+                onChange={(value) => update({ action: value })}
               />
             </div>
             {!ledConnected && (
@@ -334,7 +290,7 @@ export const Watchdog = () => {
                 precision={0}
                 value={draft.cooldownMinutes}
                 addonAfter={t('settings.watchdog.minutes')}
-                onChange={(value) => update('cooldownMinutes', value ?? 1)}
+                onChange={(value) => update({ cooldownMinutes: value ?? 1 })}
               />
             </div>
 
@@ -351,7 +307,7 @@ export const Watchdog = () => {
                 max={maxActionsPerHour}
                 precision={0}
                 value={draft.maxPerHour}
-                onChange={(value) => update('maxPerHour', value ?? 1)}
+                onChange={(value) => update({ maxPerHour: value ?? 1 })}
               />
             </div>
 
@@ -367,7 +323,7 @@ export const Watchdog = () => {
                 value={draft.pingHost}
                 status={isPingValid ? undefined : 'error'}
                 placeholder="192.168.1.10"
-                onChange={(e) => update('pingHost', e.target.value)}
+                onChange={(e) => update({ pingHost: e.target.value })}
               />
             </div>
             {!isPingValid && (

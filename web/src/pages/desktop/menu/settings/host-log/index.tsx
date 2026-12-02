@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Divider, Input, InputNumber, message, Modal, Select, Switch, Tag } from 'antd';
 import { DownloadIcon, PauseIcon, PlayIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -19,9 +19,10 @@ import {
   severityColor,
   severityName
 } from '@/lib/hostlog.ts';
-import { pollWhileVisible } from '@/lib/visible-poll.ts';
+import { usePolledState } from '@/hooks/usePolledState.ts';
 
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
+import { useSettingsForm } from '../components/use-settings-form.ts';
 
 const statePollMs = 10 * 1000;
 
@@ -47,8 +48,19 @@ function formatClock(value: string) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString();
 }
 
-function sameSettings(a: HostLogSettings, b: HostLogSettings) {
-  return JSON.stringify(a) === JSON.stringify(b);
+// The two lists are edited as text and parsed on save.
+type Draft = HostLogSettings & { sourcesText: string; patternsText: string };
+
+function draftOf(settings: HostLogSettings): Draft {
+  return {
+    ...settings,
+    sourcesText: settings.sources.join('\n'),
+    patternsText: settings.patterns.join('\n')
+  };
+}
+
+function settingsOf({ sourcesText, patternsText, ...draft }: Draft): HostLogSettings {
+  return { ...draft, sources: parseList(sourcesText, true), patterns: parseList(patternsText) };
 }
 
 // The host log: the two listeners and where they hear from, then the lines as
@@ -56,81 +68,26 @@ function sameSettings(a: HostLogSettings, b: HostLogSettings) {
 export const HostLog = () => {
   const { t } = useTranslation();
   const [modal, contextHolder] = Modal.useModal();
-  const [settings, setSettings] = useState<HostLogSettings | null>(null);
-  const [draft, setDraft] = useState<HostLogSettings | null>(null);
-  // The two text boxes are edited as text and parsed on save.
-  const [sourcesText, setSourcesText] = useState('');
-  const [patternsText, setPatternsText] = useState('');
-  const [state, setState] = useState<HostLogState | null>(null);
-  const [isStale, setIsStale] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const {
+    data: state,
+    isStale,
+    refresh: getState
+  } = usePolledState<HostLogState>(api.getHostLogState, statePollMs);
+  const { settings, draft, edited, isDirty, isSaving, update, save } = useSettingsForm<
+    HostLogSettings,
+    Draft
+  >({
+    load: api.getHostLogSettings,
+    draftOf,
+    clean: (typed) => draftOf(settingsOf(typed)),
+    failed: t('settings.hostLog.failed'),
+    saved: t('settings.hostLog.saved'),
+    onSaved: getState
+  });
 
-  const getSettings = useCallback(() => {
-    api
-      .getHostLogSettings()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.hostLog.failed')));
-          return;
-        }
-        const s = rsp.data as HostLogSettings;
-        setSettings(s);
-        setDraft(s);
-        setSourcesText(s.sources.join('\n'));
-        setPatternsText(s.patterns.join('\n'));
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.hostLog.failed'))));
-  }, [t]);
-
-  const getState = useCallback(() => {
-    api
-      .getHostLogState()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          setIsStale(true);
-          return;
-        }
-        setState(rsp.data);
-        setIsStale(false);
-      })
-      .catch(() => setIsStale(true));
-  }, []);
-
-  useEffect(() => {
-    getSettings();
-    getState();
-    return pollWhileVisible(getState, statePollMs);
-  }, [getSettings, getState]);
-
-  const sources = parseList(sourcesText, true);
-  const patterns = parseList(patternsText);
-  const edited: HostLogSettings | null = draft && { ...draft, sources, patterns };
-  const isDirty = !!edited && !!settings && !sameSettings(edited, settings);
-
-  function update(change: Partial<HostLogSettings>) {
-    setDraft((current) => (current ? { ...current, ...change } : current));
-  }
-
-  function save() {
+  function saveDraft() {
     if (!edited) return;
-    setIsSaving(true);
-    api
-      .setHostLogSettings(edited)
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.hostLog.failed')));
-          return;
-        }
-        const s = rsp.data as HostLogSettings;
-        setSettings(s);
-        setDraft(s);
-        setSourcesText(s.sources.join('\n'));
-        setPatternsText(s.patterns.join('\n'));
-        message.success(t('settings.hostLog.saved'));
-        getState();
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.hostLog.failed'))))
-      .finally(() => setIsSaving(false));
+    save(api.setHostLogSettings(settingsOf(edited)));
   }
 
   function listenerText(s: HostLogListenerState) {
@@ -228,9 +185,9 @@ export const HostLog = () => {
               <span className="text-xs text-neutral-500">{t('settings.hostLog.sourcesDesc')}</span>
               <Input.TextArea
                 rows={3}
-                value={sourcesText}
+                value={draft.sourcesText}
                 placeholder="172.31.255.2&#10;192.168.1.0/24"
-                onChange={(e) => setSourcesText(e.target.value)}
+                onChange={(e) => update({ sourcesText: e.target.value })}
               />
               {state && (
                 <span className="text-xs text-neutral-500">
@@ -284,14 +241,14 @@ export const HostLog = () => {
               <span className="text-xs text-neutral-500">{t('settings.hostLog.patternsDesc')}</span>
               <Input.TextArea
                 rows={4}
-                value={patternsText}
+                value={draft.patternsText}
                 className="font-mono"
-                onChange={(e) => setPatternsText(e.target.value)}
+                onChange={(e) => update({ patternsText: e.target.value })}
               />
             </div>
 
             <div className="flex justify-end">
-              <Button type="primary" disabled={!isDirty} loading={isSaving} onClick={save}>
+              <Button type="primary" disabled={!isDirty} loading={isSaving} onClick={saveDraft}>
                 {t('settings.hostLog.save')}
               </Button>
             </div>

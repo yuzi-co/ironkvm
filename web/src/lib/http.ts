@@ -3,10 +3,11 @@ import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { notifyAuthExpired } from '@/lib/auth-events.ts';
 import { getBaseUrl } from '@/lib/service.ts';
 
-type Response = {
+// What every route answers: code 0 is success, and msg says why otherwise.
+export type Reply<T = any> = {
   code: number;
   msg: string;
-  data: any;
+  data: T;
 };
 
 class Http {
@@ -49,7 +50,7 @@ class Http {
     );
   }
 
-  public get(url: string, params?: any): Promise<Response> {
+  public get(url: string, params?: any): Promise<Reply> {
     return this.instance.request({
       method: 'get',
       url,
@@ -57,7 +58,7 @@ class Http {
     });
   }
 
-  public post(url: string, data?: any, config?: AxiosRequestConfig): Promise<Response> {
+  public post(url: string, data?: any, config?: AxiosRequestConfig): Promise<Reply> {
     return this.instance.request({
       method: 'post',
       url,
@@ -66,7 +67,7 @@ class Http {
     });
   }
 
-  public delete(url: string, data?: any): Promise<Response> {
+  public delete(url: string, data?: any): Promise<Reply> {
     return this.instance.request({
       method: 'delete',
       url,
@@ -74,7 +75,7 @@ class Http {
     });
   }
 
-  public request(config: AxiosRequestConfig): Promise<Response> {
+  public request(config: AxiosRequestConfig): Promise<Reply> {
     return this.instance.request(config);
   }
 }

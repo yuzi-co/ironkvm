@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Button, Divider, Input, InputNumber, message, Modal, Switch, Tag } from 'antd';
 import { RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -7,10 +7,11 @@ import * as api from '@/api/vnc.ts';
 import type { VncSettings, VncState } from '@/api/vnc.ts';
 import { describeFailure } from '@/lib/feedback.ts';
 import { getHostname } from '@/lib/service.ts';
-import { pollWhileVisible } from '@/lib/visible-poll.ts';
+import { usePolledState } from '@/hooks/usePolledState.ts';
 
 import { CopyRow } from '../components/copy-button.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
+import { useSettingsForm } from '../components/use-settings-form.ts';
 
 // The session state changes when a client connects, which nothing announces.
 const statePollMs = 5 * 1000;
@@ -27,6 +28,15 @@ type Draft = {
   password: string;
 };
 
+function draftOf(settings: VncSettings): Draft {
+  return {
+    port: settings.port,
+    maxFps: settings.maxFps,
+    vncAuth: settings.vncAuth,
+    password: ''
+  };
+}
+
 function formatTime(value?: string) {
   if (!value) return '';
   const date = new Date(value);
@@ -38,105 +48,37 @@ function formatTime(value?: string) {
 export const Vnc = () => {
   const { t } = useTranslation();
   const [modal, contextHolder] = Modal.useModal();
-  const [settings, setSettings] = useState<VncSettings | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [state, setState] = useState<VncState | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
+  const { settings, draft, isDirty, isSaving, update, save } = useSettingsForm<VncSettings, Draft>({
+    load: api.getVncSettings,
+    draftOf,
+    failed: t('settings.vnc.failed'),
+    saved: t('settings.vnc.saved'),
+    readBack: true
+  });
+  const {
+    data: state,
+    isStale,
+    refresh: getState
+  } = usePolledState<VncState>(api.getVncState, statePollMs);
   const [isLoadingState, setIsLoadingState] = useState(false);
-  // Set when the last poll failed, so the state shown may be old.
-  const [isStale, setIsStale] = useState(false);
-
-  // keepDraft leaves the fields being edited alone. The switch saves only
-  // enabled, and reading the settings back must not throw away the rest.
-  const getSettings = useCallback(
-    (keepDraft = false) => {
-      api
-        .getVncSettings()
-        .then((rsp) => {
-          if (rsp.code !== 0) {
-            message.error(t('settings.vnc.failed'));
-            return;
-          }
-          const next: VncSettings = rsp.data;
-          setSettings(next);
-          setDraft((current) =>
-            keepDraft && current
-              ? current
-              : { port: next.port, maxFps: next.maxFps, vncAuth: next.vncAuth, password: '' }
-          );
-        })
-        .catch((err) => message.error(describeFailure(err, t('settings.vnc.failed'))));
-    },
-    [t]
-  );
-
-  // getState clears the loading flag; refreshState is what sets it.
-  const getState = useCallback(() => {
-    api
-      .getVncState()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          setIsStale(true);
-          return;
-        }
-        setState(rsp.data);
-        setIsStale(false);
-      })
-      .catch(() => setIsStale(true))
-      .finally(() => setIsLoadingState(false));
-  }, []);
-
-  useEffect(() => {
-    getSettings();
-    getState();
-
-    return pollWhileVisible(getState, statePollMs);
-  }, [getSettings, getState]);
 
   function refreshState() {
     setIsLoadingState(true);
-    getState();
-  }
-
-  function save(request: api.VncSettingsRequest, keepDraft = false) {
-    setIsSaving(true);
-    api
-      .setVncSettings(request)
-      .then((rsp) => {
-        // -3 means the settings were saved but the server cannot listen, so
-        // the page shows what the server holds now in that case as well.
-        if (rsp.code === 0 || rsp.code === -3) {
-          getSettings(keepDraft);
-        }
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.vnc.failed')));
-          return;
-        }
-        message.success(t('settings.vnc.saved'));
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.vnc.failed'))))
-      .finally(() => {
-        setIsSaving(false);
-        getState();
-      });
+    getState().finally(() => setIsLoadingState(false));
   }
 
   // The switch saves at once, with the settings as they were last saved.
   function setEnabled(enabled: boolean) {
     if (!settings) return;
     save(
-      {
+      api.setVncSettings({
         enabled,
         port: settings.port,
         maxFps: settings.maxFps,
         vncAuth: settings.vncAuth
-      },
-      true
-    );
-  }
-
-  function update<K extends keyof Draft>(key: K, value: Draft[K]) {
-    setDraft((current) => (current ? { ...current, [key]: value } : current));
+      }),
+      { keep: [] }
+    ).then(getState);
   }
 
   const password = draft?.password ?? '';
@@ -146,23 +88,15 @@ export const Vnc = () => {
   // Plain authentication needs a password, either the one set or a new one.
   const hasPassword = password !== '' || !!settings?.passwordSet;
   const isValid = isPasswordValid && (!draft?.vncAuth || hasPassword);
-  const isDirty =
-    !!draft &&
-    !!settings &&
-    (draft.port !== settings.port ||
-      draft.maxFps !== settings.maxFps ||
-      draft.vncAuth !== settings.vncAuth ||
-      password !== '');
-
   function saveDraft() {
     if (!draft || !settings || !isValid) return;
-    save({
-      enabled: settings.enabled,
-      port: draft.port,
-      maxFps: draft.maxFps,
-      vncAuth: draft.vncAuth,
-      password: password || undefined
-    });
+    save(
+      api.setVncSettings({
+        ...draft,
+        enabled: settings.enabled,
+        password: password || undefined
+      })
+    ).then(getState);
   }
 
   function disconnect() {
@@ -254,7 +188,7 @@ export const Vnc = () => {
                 max={65535}
                 precision={0}
                 value={draft.port}
-                onChange={(value) => update('port', value ?? 5900)}
+                onChange={(value) => update({ port: value ?? 5900 })}
               />
             </div>
 
@@ -270,7 +204,7 @@ export const Vnc = () => {
                 precision={0}
                 value={draft.maxFps}
                 addonAfter={t('screen.fps')}
-                onChange={(value) => update('maxFps', value ?? 1)}
+                onChange={(value) => update({ maxFps: value ?? 1 })}
               />
             </div>
 
@@ -279,7 +213,7 @@ export const Vnc = () => {
                 <span className="text-sm">{t('settings.vnc.vncAuth')}</span>
                 <span className="text-xs text-neutral-500">{t('settings.vnc.vncAuthDesc')}</span>
               </div>
-              <Switch checked={draft.vncAuth} onChange={(value) => update('vncAuth', value)} />
+              <Switch checked={draft.vncAuth} onChange={(value) => update({ vncAuth: value })} />
             </div>
 
             {draft.vncAuth && (
@@ -301,7 +235,7 @@ export const Vnc = () => {
                     autoComplete="new-password"
                     value={draft.password}
                     status={isPasswordValid && hasPassword ? undefined : 'error'}
-                    onChange={(e) => update('password', e.target.value)}
+                    onChange={(e) => update({ password: e.target.value })}
                   />
                 </div>
                 {(!isPasswordValid || !hasPassword) && (

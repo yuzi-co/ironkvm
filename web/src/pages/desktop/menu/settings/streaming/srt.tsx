@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Divider, Input, InputNumber, message, Switch, Tag } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/streaming.ts';
 import type { SrtSettings } from '@/api/streaming.ts';
-import { describeFailure } from '@/lib/feedback.ts';
 import { getHostname } from '@/lib/service.ts';
-import { pollWhileVisible } from '@/lib/visible-poll.ts';
 
 import { CopyRow } from '../components/copy-button.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
+import { useSettingsForm } from '../components/use-settings-form.ts';
 import { formatTime } from './format.ts';
 import { Rows, SettingRow } from './rows.tsx';
 import { srtUrl } from './urls.ts';
@@ -29,60 +27,26 @@ const maxPassphrase = 79;
 
 type Draft = { port: number; latencyMs: number; passphrase: string };
 
+function draftOf(settings: SrtSettings): Draft {
+  return { port: settings.port, latencyMs: settings.latencyMs, passphrase: '' };
+}
+
 // The SRT listener (ironkvm-dist#143): its switch, port, latency and
 // passphrase, the URL a caller is given, and the callers with SRT's view of
 // their link.
 export const Srt = () => {
   const { t } = useTranslation();
-  const [settings, setSettings] = useState<SrtSettings | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  // Set when the last poll failed, so the callers shown may be old.
-  const [isStale, setIsStale] = useState(false);
-
-  // keepDraft leaves the fields being edited alone: a poll must not throw
-  // them away.
-  const load = useCallback((keepDraft = true) => {
-    api
-      .getSrtSettings()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          setIsStale(true);
-          return;
-        }
-        const next: SrtSettings = rsp.data;
-        setSettings(next);
-        setIsStale(false);
-        setDraft((current) =>
-          keepDraft && current
-            ? current
-            : { port: next.port, latencyMs: next.latencyMs, passphrase: '' }
-        );
-      })
-      .catch(() => setIsStale(true));
-  }, []);
-
-  useEffect(() => {
-    load(false);
-    return pollWhileVisible(() => load(true), pollMs);
-  }, [load]);
-
-  function save(request: api.SrtSettingsRequest, keepDraft: boolean) {
-    setIsSaving(true);
-    api
-      .setSrtSettings(request)
-      .then((rsp) => {
-        // -3 means the settings were saved but the listener cannot open.
-        if (rsp.code === 0 || rsp.code === -3) load(keepDraft);
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.srt.failed')));
-          return;
-        }
-        message.success(t('settings.srt.saved'));
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.srt.failed'))))
-      .finally(() => setIsSaving(false));
-  }
+  const { settings, draft, isDirty, isSaving, isStale, update, save } = useSettingsForm<
+    SrtSettings,
+    Draft
+  >({
+    load: api.getSrtSettings,
+    draftOf,
+    failed: t('settings.srt.failed'),
+    saved: t('settings.srt.saved'),
+    readBack: true,
+    pollMs
+  });
 
   const passphrase = draft?.passphrase ?? '';
   const isPassphraseValid =
@@ -97,28 +61,19 @@ export const Srt = () => {
       message.error(t('settings.srt.passphraseFirst'));
       return;
     }
-    save({ enabled, port: settings.port, latencyMs: settings.latencyMs }, true);
+    save(api.setSrtSettings({ enabled, port: settings.port, latencyMs: settings.latencyMs }), {
+      keep: []
+    });
   }
-
-  function update<K extends keyof Draft>(key: K, value: Draft[K]) {
-    setDraft((current) => (current ? { ...current, [key]: value } : current));
-  }
-
-  const isDirty =
-    !!draft &&
-    !!settings &&
-    (draft.port !== settings.port || draft.latencyMs !== settings.latencyMs || passphrase !== '');
 
   function saveDraft() {
     if (!draft || !settings || !isPassphraseValid) return;
     save(
-      {
+      api.setSrtSettings({
+        ...draft,
         enabled: settings.enabled,
-        port: draft.port,
-        latencyMs: draft.latencyMs,
         passphrase: passphrase || undefined
-      },
-      false
+      })
     );
   }
 
@@ -168,7 +123,7 @@ export const Srt = () => {
                 autoComplete="new-password"
                 value={draft.passphrase}
                 status={isPassphraseValid && hasPassphrase ? undefined : 'error'}
-                onChange={(e) => update('passphrase', e.target.value)}
+                onChange={(e) => update({ passphrase: e.target.value })}
               />
             </SettingRow>
             {(!isPassphraseValid || !hasPassphrase) && (
@@ -182,7 +137,7 @@ export const Srt = () => {
                 max={65535}
                 precision={0}
                 value={draft.port}
-                onChange={(value) => update('port', value ?? defaultPort)}
+                onChange={(value) => update({ port: value ?? defaultPort })}
               />
             </SettingRow>
 
@@ -194,7 +149,7 @@ export const Srt = () => {
                 precision={0}
                 value={draft.latencyMs}
                 addonAfter="ms"
-                onChange={(value) => update('latencyMs', value ?? defaultLatency)}
+                onChange={(value) => update({ latencyMs: value ?? defaultLatency })}
               />
             </SettingRow>
 
