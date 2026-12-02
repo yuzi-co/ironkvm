@@ -4,6 +4,7 @@ const tr = {
       enabled: '{{name}} etkinleştirildi',
       disabled: '{{name}} devre dışı bırakıldı',
       failed: 'İstek başarısız oldu. Yeniden deneyin.',
+      forbidden: 'Bu hesabın bunu yapma yetkisi yok.',
       network: 'Cihaza ulaşılamadı. Bağlantıyı kontrol edip yeniden deneyin.',
       saved: 'Kaydedildi',
       timeout: 'Cihazın yanıtı çok uzun sürdü. Yeniden deneyin.'

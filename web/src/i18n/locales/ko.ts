@@ -4,6 +4,7 @@ const ko = {
       enabled: '{{name}} 켜짐',
       disabled: '{{name}} 꺼짐',
       failed: '요청에 실패했습니다. 다시 시도하세요.',
+      forbidden: '이 계정에는 해당 작업을 할 권한이 없습니다.',
       network: '장치에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.',
       saved: '저장됨',
       timeout: '장치 응답이 너무 오래 걸렸습니다. 다시 시도하세요.'

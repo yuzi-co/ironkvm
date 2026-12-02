@@ -4,6 +4,7 @@ const de = {
       enabled: '{{name}} aktiviert',
       disabled: '{{name}} deaktiviert',
       failed: 'Die Anfrage ist fehlgeschlagen. Bitte erneut versuchen.',
+      forbidden: 'Dieses Konto ist dazu nicht berechtigt.',
       network:
         'Das Gerät ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.',
       saved: 'Gespeichert',

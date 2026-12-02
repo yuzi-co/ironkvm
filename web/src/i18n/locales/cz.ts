@@ -4,6 +4,7 @@ const cz = {
       enabled: '{{name}} zapnuto',
       disabled: '{{name}} vypnuto',
       failed: 'Požadavek selhal. Zkuste to znovu.',
+      forbidden: 'Tento účet k tomu nemá oprávnění.',
       network: 'Zařízení není dostupné. Zkontrolujte připojení a zkuste to znovu.',
       saved: 'Uloženo',
       timeout: 'Zařízení odpovídalo příliš dlouho. Zkuste to znovu.'

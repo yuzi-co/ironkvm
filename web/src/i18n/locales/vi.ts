@@ -4,6 +4,7 @@ const vi = {
       enabled: 'Đã bật {{name}}',
       disabled: 'Đã tắt {{name}}',
       failed: 'Yêu cầu thất bại. Hãy thử lại.',
+      forbidden: 'Tài khoản này không được phép làm việc đó.',
       network: 'Không kết nối được với thiết bị. Kiểm tra kết nối và thử lại.',
       saved: 'Đã lưu',
       timeout: 'Thiết bị phản hồi quá lâu. Hãy thử lại.'

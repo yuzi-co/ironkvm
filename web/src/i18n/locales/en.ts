@@ -4,6 +4,7 @@ const en = {
       enabled: '{{name}} enabled',
       disabled: '{{name}} disabled',
       failed: 'The request failed. Try again.',
+      forbidden: 'This account is not allowed to do that.',
       network: 'Could not reach the device. Check the connection and try again.',
       saved: 'Saved',
       timeout: 'The device took too long to answer. Try again.'

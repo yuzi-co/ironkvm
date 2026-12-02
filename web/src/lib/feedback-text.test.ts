@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { failureKind, failureText } from './feedback-text.ts';
+import { failureKind, failureText, isRefused } from './feedback-text.ts';
 
 const t = (key: string) => `<${key}>`;
 
@@ -36,4 +36,25 @@ test('uses the reason in an HTTP error body', () => {
   };
   assert.equal(failureKind(err), 'other');
   assert.equal(failureText(err, 'fallback', t), 'invalid parameters');
+});
+
+test('names a request the account may not make', () => {
+  const forbidden = {
+    code: 'ERR_BAD_REQUEST',
+    request: {},
+    response: { status: 403, data: 'forbidden' }
+  };
+  assert.equal(failureText(forbidden, 'fallback', t), '<feedback.forbidden>');
+  // A 403 that says why is shown as it is.
+  const explained = { ...forbidden, response: { status: 403, data: { msg: 'bad origin' } } };
+  assert.equal(failureText(explained, 'fallback', t), 'bad origin');
+});
+
+test('a refused request is told apart from one that was never answered', () => {
+  assert.equal(isRefused({ response: { status: 403 } }), true);
+  assert.equal(isRefused({ response: { status: 401 } }), true);
+  // A proxy answers these for a board that is already going down.
+  assert.equal(isRefused({ response: { status: 502 } }), false);
+  assert.equal(isRefused({ code: 'ERR_NETWORK', request: {} }), false);
+  assert.equal(isRefused(undefined), false);
 });

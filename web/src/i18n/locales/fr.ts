@@ -4,6 +4,7 @@ const fr = {
       enabled: '{{name}} activé',
       disabled: '{{name}} désactivé',
       failed: 'La requête a échoué. Réessayez.',
+      forbidden: 'Ce compte n’est pas autorisé à faire cela.',
       network: "Impossible de joindre l'appareil. Vérifiez la connexion et réessayez.",
       saved: 'Enregistré',
       timeout: "L'appareil a mis trop de temps à répondre. Réessayez."

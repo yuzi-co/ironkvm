@@ -16,7 +16,7 @@ type RequestError = {
   code?: unknown;
   message?: unknown;
   request?: unknown;
-  response?: { data?: Reply } | undefined;
+  response?: { status?: number; data?: Reply } | undefined;
 };
 
 function reason(reply: Reply | undefined): string {
@@ -37,6 +37,14 @@ export function failureKind(cause: unknown): 'timeout' | 'network' | 'other' {
   return 'other';
 }
 
+// isRefused tells a request the server turned down, which will not happen,
+// from one whose answer never came. A 5xx counts as the latter: a proxy gives
+// one for a board that is already going down.
+export function isRefused(cause: unknown): boolean {
+  const status = (cause as RequestError | null | undefined)?.response?.status;
+  return status !== undefined && status >= 400 && status < 500;
+}
+
 export function failureText(cause: unknown, fallback: string, t: Translate): string {
   const kind = failureKind(cause);
   if (kind === 'timeout') return t('feedback.timeout');
@@ -51,6 +59,8 @@ export function failureText(cause: unknown, fallback: string, t: Translate): str
     // An HTTP error whose body is still an API reply.
     const fromBody = reason(err.response?.data);
     if (fromBody) return fromBody;
+    // The server refuses a role or a grant with a bare "forbidden".
+    if (err.response?.status === 403) return t('feedback.forbidden');
   }
 
   return fallback;

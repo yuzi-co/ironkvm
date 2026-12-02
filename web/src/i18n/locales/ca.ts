@@ -4,6 +4,7 @@ const ca = {
       enabled: '{{name}} activat',
       disabled: '{{name}} desactivat',
       failed: 'La sol·licitud ha fallat. Torna-ho a provar.',
+      forbidden: 'Aquest compte no té permís per fer-ho.',
       network:
         "No s'ha pogut contactar amb el dispositiu. Comprova la connexió i torna-ho a provar.",
       saved: 'Desat',

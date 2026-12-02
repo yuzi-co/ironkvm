@@ -4,6 +4,7 @@ const it = {
       enabled: '{{name}} attivato',
       disabled: '{{name}} disattivato',
       failed: 'La richiesta non è riuscita. Riprova.',
+      forbidden: 'Questo account non è autorizzato a farlo.',
       network: 'Impossibile raggiungere il dispositivo. Controlla la connessione e riprova.',
       saved: 'Salvato',
       timeout: 'Il dispositivo ha impiegato troppo a rispondere. Riprova.'
