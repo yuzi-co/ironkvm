@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Popover } from 'antd';
-import { CheckIcon, FilmIcon } from 'lucide-react';
+import { FilmIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+
+import { OptionMenu } from '@/components/option-menu.tsx';
 
 import { applyScreenSetting } from './update.ts';
 
@@ -25,8 +26,8 @@ export const CODEC_H265 = 2;
 const hevcCodecString = 'hev1.1.6.L120.B0';
 
 const codecList = [
-  { key: CODEC_H264, label: 'H.264' },
-  { key: CODEC_H265, label: 'H.265' }
+  { value: CODEC_H264, label: 'H.264' },
+  { value: CODEC_H265, label: 'H.265' }
 ];
 
 // The direct path decodes with WebCodecs. Firefox usually cannot decode HEVC
@@ -94,56 +95,32 @@ export const Codec = ({ codec, setCodec, videoMode }: CodecProps) => {
 
   async function update(value: number) {
     if (value === codec) return;
-    if (value === CODEC_H265 && !hevcSupported) return;
 
     if (!(await applyScreenSetting('codec', value, t))) return;
 
     setCodec(value);
   }
 
-  const content = (
-    <>
-      {codecList.map((item) => {
-        const disabled = item.key === CODEC_H265 && !hevcSupported;
-
-        return (
-          <button
-            type="button"
-            aria-disabled={disabled}
-            key={item.key}
-            className={
-              disabled
-                ? 'flex w-full items-center rounded p-0 py-1 pr-6 pl-1 text-left opacity-40 select-none'
-                : 'flex w-full cursor-pointer items-center rounded p-0 py-1 pr-6 pl-1 text-left select-none hover:bg-neutral-700/70'
-            }
-            onClick={() => update(item.key)}
-            title={
-              disabled
-                ? videoMode === 'h264'
-                  ? t('screen.codecNoWebrtcHevc')
-                  : t('screen.codecNoHevc')
-                : undefined
-            }
-          >
-            <div className="flex h-[14px] w-[20px] items-end text-blue-500">
-              {item.key === codec && <CheckIcon size={14} />}
-            </div>
-            <span>{item.label}</span>
-          </button>
-        );
+  return (
+    <OptionMenu
+      icon={<FilmIcon size={18} />}
+      label={t('screen.codec')}
+      options={codecList.map((item) => {
+        const disabled = item.value === CODEC_H265 && !hevcSupported;
+        return {
+          ...item,
+          disabled,
+          title: disabled
+            ? t(videoMode === 'h264' ? 'screen.codecNoWebrtcHevc' : 'screen.codecNoHevc')
+            : undefined
+        };
       })}
+      value={codec}
+      onSelect={update}
+    >
       <div className="max-w-[220px] px-1 pt-2 text-xs text-neutral-400">
         {t('screen.codecNote')}
       </div>
-    </>
-  );
-
-  return (
-    <Popover content={content} placement="rightTop" arrow={false} align={{ offset: [14, 0] }}>
-      <div className="flex h-[30px] cursor-pointer items-center space-x-2 rounded px-3 text-neutral-300 hover:bg-neutral-700/70">
-        <FilmIcon size={18} />
-        <span className="text-sm select-none">{t('screen.codec')}</span>
-      </div>
-    </Popover>
+    </OptionMenu>
   );
 };
