@@ -104,32 +104,6 @@ int get_ip_addr(ip_addr_t ip_type)
 				printf("\r\n");
 			}
 			return 1;
-		case Tailscale_IP: // tail_addr
-			if(*(ip_address()["tailscale0"].c_str()) == 0){
-				printf("can`t get ip addr\r\n");
-				kvm_sys_state.tail_addr[0] = 0;
-				return 0;
-			} 
-			for(int i = 0; i <= 15; i++)
-			{
-				kvm_sys_state.tail_addr[i] = *(ip_address()["tailscale0"].c_str() + i);
-				printf("%c", kvm_sys_state.tail_addr[i]);
-			}
-			printf("\r\n");
-			return 1;
-		case RNDIS_IP: // rndis_addr
-			if(*(ip_address()["usb0"].c_str()) == 0){
-				printf("can`t get ip addr\r\n");
-				kvm_sys_state.rndis_addr[0] = 0;
-				return 0;
-			} 
-			for(int i = 0; i <= 15; i++)
-			{
-				kvm_sys_state.rndis_addr[i] = *(ip_address()["usb0"].c_str() + i);
-				printf("%c", kvm_sys_state.rndis_addr[i]);
-			}
-			printf("\r\n");
-			return 1;
 		case ETH_ROUTE: // eth_route
 			if(access("/etc/kvm/gateway", F_OK) != 0){
 				// 不存在gateway文件
@@ -190,22 +164,11 @@ int kvm_wifi_exist()
 
 void kvm_update_usb_state()
 {
-	// usb_state, hid_state, rndis_state, udisk_state
 	char RW_Data[16];
 	read_small_file("/sys/class/udc/4340000.usb/state", RW_Data, sizeof(RW_Data));
 	if(RW_Data[0] == 'n') kvm_sys_state.usb_state = 0;
 	else if(RW_Data[0] == 'c') kvm_sys_state.usb_state = 1;
 	else kvm_sys_state.usb_state = -1;
-	// hid_state & udisk_state (rndis_state单独处理)
-	if(kvm_sys_state.usb_state == 1){
-		if(access("/sys/kernel/config/usb_gadget/g0/configs/c.1/hid.GS*", F_OK) == 0) 
-			kvm_sys_state.hid_state = 1;
-		if(access("/sys/kernel/config/usb_gadget/g0/configs/c.1/mass_storage.disk0", F_OK) == 0) 
-			kvm_sys_state.udisk_state = 1;
-	} else {
-		kvm_sys_state.hid_state = 0;
-		kvm_sys_state.udisk_state = 0;
-	}
 }
 
 void kvm_update_hdmi_state()
@@ -450,38 +413,7 @@ void kvm_update_wifi_state(void)
 	}
 }
 
-void kvm_update_rndis_state(void)
-{
-	if (get_nic_state("usb0") == NIC_STATE_RUNNING) {
-		if(kvm_sys_state.rndis_state != 1) {
-			if (get_ip_addr(RNDIS_IP)) {
-				kvm_sys_state.rndis_state = 1;
-			}
-		}
-	}
-	else kvm_sys_state.rndis_state = 0;
-}
-
-void kvm_update_tailscale_state(void)
-{
-	if (get_nic_state("tailscale0") == NIC_STATE_RUNNING) {
-		if(kvm_sys_state.tail_state != 1){
-			if (get_ip_addr(Tailscale_IP)) {
-				kvm_sys_state.tail_state = 1;
-			}
-		}
-	}
-	else kvm_sys_state.tail_state = 0;
-}
-
 //============================================================================
-
-uint8_t ion_free_space(void)
-{
-	//cat /sys/kernel/debug/ion/cvi_carveout_heap_dump/summary | grep "usage rate:" | awk '{print $2}'
-
-	return 0;
-}
 
 int create_temp_watchdog(void) 
 {

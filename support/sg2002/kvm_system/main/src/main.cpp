@@ -8,19 +8,6 @@ using namespace maix::peripheral;
 kvm_sys_state_t kvm_sys_state;
 kvm_oled_state_t kvm_oled_state;
 
-void build_recovery(void)
-{
-	uint8_t need_recovery = 0;
-	if (access("/recovery", F_OK) != 0) {
-		printf("unexist /recovery\n");
-		mkdir("/recovery", 0777);
-		need_recovery = 1;
-	} else {
-		printf("exist /recovery\n");
-
-	}
-}
-
 // oled_publish_features names what this build of kvm_system can do with the
 // panel, so the server offers a setting only when something acts on it.
 //
@@ -199,8 +186,6 @@ void* thread_sys_handle(void * arg)
 		if(kvm_sys_state.page == 0){
 			kvm_update_eth_state();
 			kvm_update_wifi_state();
-			// kvm_update_rndis_state();
-			// kvm_update_tailscale_state();
 			// sys_state
 			kvm_update_usb_state();
 			kvm_update_hdmi_state();
