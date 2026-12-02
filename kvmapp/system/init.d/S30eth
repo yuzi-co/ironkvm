@@ -15,12 +15,8 @@
 # Only the default is resolved this way. A DEVINFO from the environment is used
 # as it is, including one that names a path which does not exist, because that
 # is how the suites drive the missing reader case.
-DEVINFO=${DEVINFO:-ironkvm-deviceinfo}
 DEVINFO_TARBALL=${DEVINFO_TARBALL:-/kvmapp/system/ironkvm-deviceinfo}
-if [ "$DEVINFO" = ironkvm-deviceinfo ] && ! command -v "$DEVINFO" > /dev/null 2>&1
-then
-    DEVINFO=$DEVINFO_TARBALL
-fi
+DEVINFO=${DEVINFO:-$(command -v ironkvm-deviceinfo || echo "$DEVINFO_TARBALL")}
 
 IF=$("$DEVINFO" get ETH_IF 2>/dev/null)
 IF=${IF:-eth0}
