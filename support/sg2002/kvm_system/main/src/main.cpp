@@ -311,8 +311,11 @@ int main(int argc, char* argv[])
 		}
 	}
 	kvm_sys_state.sys_thread_running = 0;
-	kvm_sys_state.oled_thread_running = 0;
 	kvm_sys_state.key_thread_running = 0;
-	while(kvm_sys_state.oled_thread_running != -1) time::sleep_ms(100);
+	// Only a thread that runs can answer -1. Without a panel there is none.
+	if(kvm_sys_state.oled_thread_running == 1){
+		kvm_sys_state.oled_thread_running = 0;
+		while(kvm_sys_state.oled_thread_running != -1) time::sleep_ms(100);
+	}
 }
 
