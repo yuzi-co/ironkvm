@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Splitter } from 'antd';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { LoaderCircleIcon } from 'lucide-react';
@@ -15,6 +16,7 @@ import {
   captureStatusAtom,
   controlRegionModeAtom,
   inputRegionAtom,
+  inputRegionSelectingAtom,
   manualInputRegionAtom,
   manualRegionsAtom,
   resolutionAtom,
@@ -24,6 +26,7 @@ import {
   videoModeAtom,
   viewOnlyAtom
 } from '@/jotai/screen.ts';
+import { macroDraftAtom } from '@/jotai/sequence.ts';
 import { useCan } from '@/hooks/useCan.ts';
 import { useMediaQuery } from '@/hooks/useMediaQuery.ts';
 import { OverlayBoundary, PanelBoundary } from '@/components/error-boundary';
@@ -49,11 +52,10 @@ import {
   isMediaReady,
   isValidInputRegion
 } from './screen/geometry.ts';
-import { InputRegionOverlay } from './screen/input-region-overlay.tsx';
 import { ManualRegion } from './screen/manual-region.tsx';
+import { preloadPlayer } from './screen/players.ts';
 import { usePauseWhenHidden } from './screen/use-pause-when-hidden.ts';
 import { SequenceBanner } from './sequence/banner.tsx';
-import { MacroEditor } from './sequence/editor.tsx';
 import { StatusBar } from './status-bar';
 import { ViewOnlyBadge } from './view-only-badge.tsx';
 
@@ -82,11 +84,19 @@ function getVideoMode() {
   return ['direct', 'h264', 'mjpeg'].includes(cookieVideoMode) ? cookieVideoMode : defaultVideoMode;
 }
 
-// The PicoClaw chat, with its markdown renderer, and the virtual keyboard are
-// opened in few sessions, so each loads the first time it is asked for.
+// The PicoClaw chat, with its markdown renderer, the virtual keyboard, the
+// macro editor and the region selection are opened in few sessions, so each
+// loads the first time it is asked for.
 const PicoclawSidebar = lazy(() => import('./picoclaw').then((m) => ({ default: m.Sidebar })));
 const VirtualKeyboard = lazy(() =>
   import('./virtual-keyboard').then((m) => ({ default: m.VirtualKeyboard }))
+);
+
+const MacroEditor = lazy(() =>
+  import('./sequence/editor.tsx').then((m) => ({ default: m.MacroEditor }))
+);
+const InputRegionOverlay = lazy(() =>
+  import('./screen/input-region-overlay.tsx').then((m) => ({ default: m.InputRegionOverlay }))
 );
 
 const PicoclawLoading = () => (
@@ -95,20 +105,34 @@ const PicoclawLoading = () => (
   </div>
 );
 
-// Mounted from the first open on, and kept mounted after, so that closing
-// the keyboard still plays the drawer's exit and its layout choice survives.
-const LazyVirtualKeyboard = () => {
-  const isKeyboardOpen = useAtomValue(isKeyboardOpenAtom);
-  const [wanted, setWanted] = useState(isKeyboardOpen);
-  if (isKeyboardOpen && !wanted) setWanted(true);
+// Mounted from the first use on, and kept mounted after, so that closing the
+// virtual keyboard still plays the drawer's exit and its layout choice
+// survives.
+const FromFirstUse = ({ inUse, children }: { inUse: boolean; children: ReactNode }) => {
+  const [wanted, setWanted] = useState(inUse);
+  if (inUse && !wanted) setWanted(true);
 
   if (!wanted) return null;
-  return (
-    <Suspense fallback={null}>
-      <VirtualKeyboard />
-    </Suspense>
-  );
+  return <Suspense fallback={null}>{children}</Suspense>;
 };
+
+const LazyVirtualKeyboard = () => (
+  <FromFirstUse inUse={useAtomValue(isKeyboardOpenAtom)}>
+    <VirtualKeyboard />
+  </FromFirstUse>
+);
+
+const LazyMacroEditor = () => (
+  <FromFirstUse inUse={useAtomValue(macroDraftAtom) !== null}>
+    <MacroEditor />
+  </FromFirstUse>
+);
+
+const LazyInputRegionOverlay = () => (
+  <FromFirstUse inUse={useAtomValue(inputRegionSelectingAtom)}>
+    <InputRegionOverlay />
+  </FromFirstUse>
+);
 
 // A view-only account follows the encoder it finds. It cannot switch it, and
 // a stream of the other kind has no picture, so when the board runs MJPEG and
@@ -127,6 +151,7 @@ export const Desktop = () => {
   const setViewOnlyAtom = useSetAtom(viewOnlyAtom);
   const isBigScreen = useMediaQuery({ minWidth: 850 });
   const [activeVideoMode] = useState(getVideoMode);
+  useEffect(() => preloadPlayer(activeVideoMode), [activeVideoMode]);
   const [picoclawSidebarWidth, setPicoclawSidebarWidth] = useState(420);
   const captureStatus = useCaptureStatus(activeVideoMode);
   const ion = useIonStatus();
@@ -333,7 +358,7 @@ export const Desktop = () => {
         <FailsafeBanner />
         {!isViewer && <SequenceBanner />}
         <PowerConfirmPrompt />
-        <MacroEditor />
+        <LazyMacroEditor />
       </OverlayBoundary>
 
       {videoMode && resolution && (
@@ -402,7 +427,7 @@ export const Desktop = () => {
             <ActionOverlay />
             <AutoRegion />
             <ManualRegion />
-            <InputRegionOverlay />
+            <LazyInputRegionOverlay />
           </OverlayBoundary>
           <OverlayBoundary name="mouse">
             <Mouse />

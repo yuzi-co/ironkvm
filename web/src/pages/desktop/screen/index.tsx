@@ -1,25 +1,22 @@
+import { lazy, Suspense } from 'react';
 import { useAtomValue } from 'jotai';
 
 import { videoModeAtom } from '@/jotai/screen.ts';
 
-import { H264Direct } from './h264-direct.tsx';
-import { H264Webrtc } from './h264-webrtc.tsx';
-import { Mjpeg } from './mjpeg.tsx';
+import { players } from './players.ts';
+
+const Mjpeg = lazy(() => players.mjpeg().then((m) => ({ default: m.Mjpeg })));
+const H264Direct = lazy(() => players.direct().then((m) => ({ default: m.H264Direct })));
+const H264Webrtc = lazy(() => players.h264().then((m) => ({ default: m.H264Webrtc })));
 
 export const Screen = () => {
   const videoMode = useAtomValue(videoModeAtom);
 
-  if (videoMode === 'mjpeg') {
-    return <Mjpeg />;
-  }
-
-  if (videoMode === 'direct') {
-    return <H264Direct />;
-  }
-
-  if (videoMode === 'h264') {
-    return <H264Webrtc />;
-  }
-
-  return null;
+  return (
+    <Suspense fallback={null}>
+      {videoMode === 'mjpeg' && <Mjpeg />}
+      {videoMode === 'direct' && <H264Direct />}
+      {videoMode === 'h264' && <H264Webrtc />}
+    </Suspense>
+  );
 };
