@@ -7,6 +7,7 @@ import type { CertInfo, TLSCertState } from '@/api/vm.ts';
 import { describeFailure } from '@/lib/feedback.ts';
 
 import { CopyRow } from '../components/copy-button.tsx';
+import { formatTime } from '../components/format-time.ts';
 import { Box, Section } from '../components/section.tsx';
 
 // The server refuses anything larger, so the page does not read it.
@@ -27,11 +28,6 @@ const errorKinds = [
   'notServerCert'
 ];
 
-function formatDate(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
-
 const Row = ({ label, value }: { label: string; value: string }) => (
   <div className="flex flex-wrap items-start justify-between gap-x-3">
     <span className="text-neutral-400">{label}</span>
@@ -48,8 +44,8 @@ const CertDetails = ({ info }: { info: CertInfo }) => {
         <Row label={t('tlsCert.subject')} value={info.subject || '-'} />
         <Row label={t('tlsCert.issuer')} value={info.issuer || '-'} />
         <Row label={t('tlsCert.names')} value={names.length ? names.join(', ') : '-'} />
-        <Row label={t('tlsCert.validFrom')} value={formatDate(info.notBefore)} />
-        <Row label={t('tlsCert.validUntil')} value={formatDate(info.notAfter)} />
+        <Row label={t('tlsCert.validFrom')} value={formatTime(info.notBefore)} />
+        <Row label={t('tlsCert.validUntil')} value={formatTime(info.notAfter)} />
         <Row label={t('tlsCert.keyType')} value={info.keyType} />
         <Row label={t('tlsCert.chain')} value={String(info.chainLength)} />
         <CopyRow label={t('tlsCert.fingerprint')} value={info.fingerprint} />

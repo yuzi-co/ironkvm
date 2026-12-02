@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/auth.ts';
-import { Alert, Button, Checkbox, Divider, Form, Input, message, Modal, Tag } from 'antd';
+import { Alert, Button, Checkbox, Form, Input, message, Modal, Tag } from 'antd';
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,7 @@ import { getBaseUrl, getHostname, getPort } from '@/lib/service.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
 import { CopyBlock, CopyRow } from '../components/copy-button.tsx';
+import { PageHeader } from '../components/rows.tsx';
 
 type CreateValues = {
   name: string;
@@ -162,8 +163,7 @@ export const APIKeys = () => {
     <>
       {messageHolder}
       {modalHolder}
-      <div className="text-base">{t('settings.apiKeys.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.apiKeys.title')} />
 
       <div className="flex flex-col space-y-6">
         <div className="flex flex-col space-y-1">

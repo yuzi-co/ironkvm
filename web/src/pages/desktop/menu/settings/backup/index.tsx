@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import { Alert, Button, Checkbox, Divider, message, Modal, Tag } from 'antd';
+import { Alert, Button, Checkbox, message, Modal, Tag } from 'antd';
 import { DownloadIcon, FileArchiveIcon, UploadIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +10,7 @@ import { describeFailure } from '@/lib/feedback.ts';
 import { rebootAndReload } from '@/lib/reboot.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
+import { PageHeader } from '../components/rows.tsx';
 import { Section } from '../components/section.tsx';
 import {
   canImport,
@@ -187,8 +188,7 @@ export const Backup = () => {
     <>
       {messageHolder}
       {modalHolder}
-      <div className="text-base">{t('settings.backup.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.backup.title')} />
 
       <div className="flex flex-col space-y-6">
         {hasSettings && (

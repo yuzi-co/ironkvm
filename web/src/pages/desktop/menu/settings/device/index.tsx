@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useCan } from '@/hooks/useCan.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
+import { PageHeader } from '../components/rows.tsx';
 import { Section } from '../components/section.tsx';
 import { Edid } from './edid.tsx';
 import { Hdmi } from './hdmi.tsx';
@@ -24,8 +25,7 @@ export const Device = () => {
 
   return (
     <>
-      <div className="text-base">{t('settings.device.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.device.title')} />
 
       {can('device') && (
         <div className="flex flex-col space-y-8">

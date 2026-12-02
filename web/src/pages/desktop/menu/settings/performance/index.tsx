@@ -1,8 +1,10 @@
-import { Divider } from 'antd';
+import 'antd';
+
 import { useTranslation } from 'react-i18next';
 
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
+import { PageHeader } from '../components/rows.tsx';
 import { CpuFreq } from './cpu-freq.tsx';
 import { Memory } from './memory.tsx';
 import { Swap } from './swap.tsx';
@@ -17,8 +19,7 @@ export const Performance = () => {
 
   return (
     <>
-      <div className="text-base">{t('settings.performance.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.performance.title')} />
 
       <div className="flex flex-col space-y-8">
         <Memory />

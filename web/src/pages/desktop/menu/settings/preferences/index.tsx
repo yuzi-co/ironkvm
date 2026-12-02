@@ -5,6 +5,7 @@ import { useCan } from '@/hooks/useCan.ts';
 
 import { LeaderKey } from '../../keyboard/leader-key.tsx';
 import { MenuAction } from '../components/menu-action.tsx';
+import { PageHeader } from '../components/rows.tsx';
 import { SectionHeader } from '../components/section.tsx';
 import { HostLayout } from './host-layout.tsx';
 import { KeyboardLedStatusSetting } from './keyboard-led-status.tsx';
@@ -24,8 +25,7 @@ export const Preferences = () => {
 
   return (
     <>
-      <div className="text-base">{t('settings.preferences.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.preferences.title')} />
 
       <SectionHeader
         title={t('settings.appearance.thisBrowser')}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Divider, Input, InputNumber, Modal, Select, Switch, Tag } from 'antd';
+import { Button, Input, InputNumber, Modal, Select, Switch, Tag } from 'antd';
 import { DownloadIcon, PauseIcon, PlayIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -16,6 +16,7 @@ import {
 } from '@/lib/hostlog.ts';
 import { usePolledState } from '@/hooks/usePolledState.ts';
 
+import { PageHeader } from '../components/rows.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
 import { useSettingsForm } from '../components/use-settings-form.ts';
 
@@ -138,15 +139,13 @@ export const HostLog = () => {
   return (
     <>
       {contextHolder}
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.hostLog.title')}</span>
+      <PageHeader title={t('settings.hostLog.title')}>
         {draft && (
           <StatusTag
             running={!!settings && (settings.syslog.enabled || settings.netconsole.enabled)}
           />
         )}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
         <span className="text-xs text-neutral-500">{t('settings.hostLog.intro')}</span>

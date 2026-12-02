@@ -1,6 +1,7 @@
 import { Divider } from 'antd';
 import { useTranslation } from 'react-i18next';
 
+import { PageHeader } from '../components/rows.tsx';
 import { Community } from './community.tsx';
 import { Information } from './information.tsx';
 import { Licenses } from './licenses.tsx';
@@ -10,8 +11,7 @@ export const About = () => {
 
   return (
     <>
-      <div className="text-base">{t('settings.about.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.about.title')} />
 
       <Information />
       <Divider className="opacity-50" />

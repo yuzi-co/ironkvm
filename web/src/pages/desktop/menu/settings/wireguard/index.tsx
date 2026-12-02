@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Alert, Button, Checkbox, Divider, Input, InputNumber, message, Modal, Switch } from 'antd';
+import { Alert, Button, Checkbox, Input, InputNumber, message, Modal, Switch } from 'antd';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +9,7 @@ import type { WireguardState } from '@/api/wireguard.ts';
 import { describeFailure } from '@/lib/feedback.ts';
 
 import { CopyBlock, CopyRow } from '../components/copy-button.tsx';
+import { PageHeader } from '../components/rows.tsx';
 import { Box, Section, SectionHeader } from '../components/section.tsx';
 import { StaleNote, StateTag } from '../components/status-tag.tsx';
 import { usePoll } from '../components/use-poll.ts';
@@ -181,8 +182,7 @@ export const Wireguard = () => {
   return (
     <>
       {contextHolder}
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.wireguard.title')}</span>
+      <PageHeader title={t('settings.wireguard.title')}>
         {state && (
           <StateTag
             color={tunnel === 'connected' ? 'green' : tunnel === 'waiting' ? 'gold' : 'default'}
@@ -196,8 +196,7 @@ export const Wireguard = () => {
             stale={isStale}
           />
         )}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
         <span className="text-xs text-neutral-500">{t('settings.wireguard.description')}</span>

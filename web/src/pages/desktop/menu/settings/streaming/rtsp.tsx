@@ -1,4 +1,4 @@
-import { Alert, Button, Divider, InputNumber, Switch, Tag } from 'antd';
+import { Alert, Button, InputNumber, Switch, Tag } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/streaming.ts';
@@ -6,10 +6,10 @@ import type { RtspSettings } from '@/api/streaming.ts';
 import { getHostname } from '@/lib/service.ts';
 
 import { CopyRow } from '../components/copy-button.tsx';
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, Rows, SettingRow } from '../components/rows.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
 import { useSettingsForm } from '../components/use-settings-form.ts';
-import { formatTime } from './format.ts';
-import { Rows, SettingRow } from './rows.tsx';
 import { rtspUrl } from './urls.ts';
 
 // The players change when one connects, which nothing announces.
@@ -109,17 +109,13 @@ export const Rtsp = () => {
 
   const plainSwitch = (
     <div key="plain" className="flex flex-col space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex flex-col space-y-1 pr-4">
-          <span className="text-sm font-medium">{t('settings.rtsp.plain')}</span>
-          <span className="text-xs text-neutral-500">{t('settings.rtsp.plainDesc')}</span>
-        </div>
+      <SettingRow strong label={t('settings.rtsp.plain')} desc={t('settings.rtsp.plainDesc')}>
         <Switch
           checked={settings?.enabled ?? false}
           loading={!settings || isSaving}
           onChange={(value) => setSwitch('enabled', value)}
         />
-      </div>
+      </SettingRow>
       <Alert type="warning" showIcon message={t('settings.rtsp.cleartext')} />
       {settings?.enabled && (
         <div className="rounded-xl border border-neutral-700/50 bg-neutral-800/40 px-4 py-3 text-sm">
@@ -131,11 +127,9 @@ export const Rtsp = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <span className="text-base">RTSP</span>
+      <PageHeader title="RTSP">
         {settings && <StatusTag running={settings.listening} stale={isStale} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
         <div className="flex flex-col space-y-1">

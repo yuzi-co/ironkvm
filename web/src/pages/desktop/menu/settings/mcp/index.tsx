@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/contexts/auth.ts';
-import { Alert, Button, Divider, message, Modal, Switch } from 'antd';
+import { Alert, Button, message, Modal, Switch } from 'antd';
 import { useSetAtom } from 'jotai';
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon, RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,7 @@ import { pollWhileVisible } from '@/lib/visible-poll.ts';
 import { aiControlStatusAtom, normalizeAIControlStatus } from '@/jotai/ai-control.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
+import { PageHeader } from '../components/rows.tsx';
 import { CapabilityTiers } from './tiers.tsx';
 
 function maskKey(key: string) {
@@ -185,8 +186,7 @@ export const MCP = () => {
   return (
     <>
       {contextHolder}
-      <div className="text-base">{t('settings.mcp.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.mcp.title')} />
 
       <div className="flex flex-col space-y-6">
         <Alert type="warning" showIcon message={t('settings.mcp.securityWarning')} />

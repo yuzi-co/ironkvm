@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Divider, Input, InputNumber, Modal, Switch, Tag } from 'antd';
+import { Alert, Button, Input, InputNumber, Modal, Switch, Tag } from 'antd';
 import { RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +10,8 @@ import { getHostname } from '@/lib/service.ts';
 import { usePolledState } from '@/hooks/usePolledState.ts';
 
 import { CopyRow } from '../components/copy-button.tsx';
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, Rows, SettingRow } from '../components/rows.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
 import { useSettingsForm } from '../components/use-settings-form.ts';
 
@@ -35,12 +37,6 @@ function draftOf(settings: VncSettings): Draft {
     vncAuth: settings.vncAuth,
     password: ''
   };
-}
-
-function formatTime(value?: string) {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
 // The VNC server: its switch and settings, the listener, and the open session
@@ -133,24 +129,18 @@ export const Vnc = () => {
   return (
     <>
       {contextHolder}
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.vnc.title')}</span>
+      <PageHeader title={t('settings.vnc.title')}>
         {state && <StatusTag running={state.listening} stale={isStale} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.vnc.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.vnc.serviceDesc')}</span>
-          </div>
+        <SettingRow strong label={t('settings.vnc.service')} desc={t('settings.vnc.serviceDesc')}>
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         <span className="text-xs text-neutral-500">{t('settings.vnc.credentials')}</span>
 
@@ -165,11 +155,7 @@ export const Vnc = () => {
 
         {draft && (
           <div className="flex flex-col space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.vnc.port')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.vnc.portDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.vnc.port')} desc={t('settings.vnc.portDesc')}>
               <InputNumber
                 style={{ width: 150 }}
                 min={1}
@@ -178,13 +164,9 @@ export const Vnc = () => {
                 value={draft.port}
                 onChange={(value) => update({ port: value ?? 5900 })}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.vnc.maxFps')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.vnc.maxFpsDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.vnc.maxFps')} desc={t('settings.vnc.maxFpsDesc')}>
               <InputNumber
                 style={{ width: 150 }}
                 min={1}
@@ -194,15 +176,11 @@ export const Vnc = () => {
                 addonAfter={t('screen.fps')}
                 onChange={(value) => update({ maxFps: value ?? 1 })}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.vnc.vncAuth')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.vnc.vncAuthDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.vnc.vncAuth')} desc={t('settings.vnc.vncAuthDesc')}>
               <Switch checked={draft.vncAuth} onChange={(value) => update({ vncAuth: value })} />
-            </div>
+            </SettingRow>
 
             {draft.vncAuth && (
               <>
@@ -271,26 +249,16 @@ export const Vnc = () => {
             {state.error && <Alert type="error" showIcon message={state.error} />}
 
             {session ? (
-              <div className="flex flex-col overflow-hidden rounded-xl border border-neutral-700/50 bg-neutral-800/40">
-                {sessionRows.map(([label, value], index) => (
-                  <div
-                    key={label}
-                    className={
-                      index > 0
-                        ? 'flex items-center justify-between border-t border-neutral-800 px-4 py-2'
-                        : 'flex items-center justify-between px-4 py-2'
-                    }
-                  >
-                    <span className="text-sm text-neutral-400">{label}</span>
-                    <span className="truncate pl-4 text-sm text-neutral-300">{value}</span>
+              <Rows
+                rows={sessionRows}
+                footer={
+                  <div className="flex justify-end border-t border-neutral-800 px-4 py-2">
+                    <Button size="small" danger onClick={disconnect}>
+                      {t('settings.vnc.disconnect')}
+                    </Button>
                   </div>
-                ))}
-                <div className="flex justify-end border-t border-neutral-800 px-4 py-2">
-                  <Button size="small" danger onClick={disconnect}>
-                    {t('settings.vnc.disconnect')}
-                  </Button>
-                </div>
-              </div>
+                }
+              />
             ) : (
               <span className="text-xs text-neutral-500">{t('settings.vnc.noSession')}</span>
             )}

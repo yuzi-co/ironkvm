@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Divider, Input, message, Select, Switch, Table, Tag } from 'antd';
+import { Alert, Button, Input, message, Select, Switch, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { DownloadIcon, RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +8,7 @@ import * as api from '@/api/audit.ts';
 import type { AuditEvent, AuditFilter, AuditSettings } from '@/api/audit.ts';
 import { describeFailure } from '@/lib/feedback.ts';
 
+import { PageHeader } from '../components/rows.tsx';
 import { Section } from '../components/section.tsx';
 import { auditFileName, subject, via, who } from './format.ts';
 
@@ -168,8 +169,7 @@ export const Audit = () => {
   return (
     <>
       {messageHolder}
-      <div className="text-base">{t('settings.audit.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.audit.title')} />
 
       <div className="flex flex-col space-y-6">
         <Section

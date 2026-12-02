@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/auth.ts';
-import { Alert, Button, Divider, Input, message, Modal, Switch, Tag, Tooltip } from 'antd';
+import { Alert, Button, Input, message, Modal, Switch, Tag, Tooltip } from 'antd';
 import { CheckIcon, CopyIcon, RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,7 @@ import { getHostname } from '@/lib/service.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
 import { CopyBlock } from '../components/copy-button.tsx';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StatusTag } from '../components/status-tag.tsx';
 
 // The port ipmitool assumes when -p is not given.
@@ -158,26 +159,20 @@ export const Ipmi = () => {
   return (
     <>
       {contextHolder}
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.ipmi.title')}</span>
+      <PageHeader title={t('settings.ipmi.title')}>
         {settings && <StatusTag running={settings.enabled} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
         <Alert type="warning" showIcon message={t('settings.ipmi.warning')} />
 
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.ipmi.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.ipmi.serviceDesc')}</span>
-          </div>
+        <SettingRow strong label={t('settings.ipmi.service')} desc={t('settings.ipmi.serviceDesc')}>
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         <PowerLedSetting />
 

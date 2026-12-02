@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, Divider, InputNumber, Popconfirm, Switch } from 'antd';
+import { Alert, Button, Checkbox, InputNumber, Popconfirm, Switch } from 'antd';
 import { DownloadIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,10 +7,10 @@ import type { DashcamSettings } from '@/api/dashcam.ts';
 import { run } from '@/lib/feedback.ts';
 import { usePolledState } from '@/hooks/usePolledState.ts';
 
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
 import { useSettingsForm } from '../components/use-settings-form.ts';
-import { formatTime } from '../streaming/format.ts';
-import { SettingRow } from '../streaming/rows.tsx';
 import { clipSize, LIMITS, settingsProblem, triggerKey } from './format.ts';
 
 // The ring and the clips change on their own: a clip is written after its
@@ -65,24 +65,22 @@ export const Dashcam = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.dashcam.title')}</span>
+      <PageHeader title={t('settings.dashcam.title')}>
         {state.data && <StatusTag running={state.data.running} stale={isStale} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.dashcam.enabled')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.dashcam.enabledDesc')}</span>
-          </div>
+        <SettingRow
+          strong
+          label={t('settings.dashcam.enabled')}
+          desc={t('settings.dashcam.enabledDesc')}
+        >
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={(value) => settings && saveAll({ ...settings, enabled: value }, ['enabled'])}
           />
-        </div>
+        </SettingRow>
 
         <Alert type="info" showIcon message={t('settings.dashcam.cost')} />
 

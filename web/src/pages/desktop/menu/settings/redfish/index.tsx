@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/auth.ts';
-import { Alert, Button, Divider, Modal, Switch, Tag } from 'antd';
+import { Alert, Button, Modal, Switch, Tag } from 'antd';
 import { RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,12 +11,9 @@ import { getBaseUrl } from '@/lib/service.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
 import { CopyBlock, CopyButton } from '../components/copy-button.tsx';
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StatusTag } from '../components/status-tag.tsx';
-
-function formatTime(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
 
 // The Redfish service: its switch, where it answers, which power actions it
 // offers, and the open sessions.
@@ -94,24 +91,22 @@ export const Redfish = () => {
   return (
     <>
       {contextHolder}
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.redfish.title')}</span>
+      <PageHeader title={t('settings.redfish.title')}>
         {settings && <StatusTag running={settings.enabled} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.redfish.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.redfish.serviceDesc')}</span>
-          </div>
+        <SettingRow
+          strong
+          label={t('settings.redfish.service')}
+          desc={t('settings.redfish.serviceDesc')}
+        >
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         <PowerLedSetting />
 

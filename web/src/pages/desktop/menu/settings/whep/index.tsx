@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Divider, Switch } from 'antd';
+import { Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/whep.ts';
@@ -9,6 +9,7 @@ import { getBaseUrl } from '@/lib/service.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
 
 import { CopyBlock, CopyRow } from '../components/copy-button.tsx';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { gstreamerCommand, obsGstreamerPipeline, whepEndpoint } from './commands.ts';
 
 // The session count changes when a player connects, which nothing announces.
@@ -53,21 +54,16 @@ export const Whep = () => {
 
   return (
     <>
-      <div className="text-base">WHEP</div>
-      <Divider className="opacity-50" />
+      <PageHeader title="WHEP" />
 
       <div className="flex flex-col space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.whep.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.whep.serviceDesc')}</span>
-          </div>
+        <SettingRow strong label={t('settings.whep.service')} desc={t('settings.whep.serviceDesc')}>
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         <span className="text-xs text-neutral-500">{t('settings.whep.token')}</span>
 

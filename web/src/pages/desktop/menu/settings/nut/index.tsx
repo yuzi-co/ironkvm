@@ -6,6 +6,8 @@ import type { NutEvent, NutSettings, NutState, NutStatus } from '@/api/nut.ts';
 import { usePolledState } from '@/hooks/usePolledState.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
 import { useSettingsForm } from '../components/use-settings-form.ts';
 
@@ -26,12 +28,6 @@ const statusColors: Record<NutStatus, string> = {
   ok: 'green',
   unreachable: 'red'
 };
-
-function formatTime(value?: string) {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
 
 // The fields of the page. The password is a new one, or empty to leave the
 // stored one alone.
@@ -149,36 +145,26 @@ export const Nut = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.nut.title')}</span>
+      <PageHeader title={t('settings.nut.title')}>
         {settings && <StatusTag running={settings.enabled} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
         <PowerLedSetting />
 
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.nut.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.nut.serviceDesc')}</span>
-          </div>
+        <SettingRow strong label={t('settings.nut.service')} desc={t('settings.nut.serviceDesc')}>
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         <Alert type="warning" showIcon message={t('settings.nut.notice')} />
 
         {draft && (
           <div className="flex flex-col space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.host')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.nut.hostDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.nut.host')} desc={t('settings.nut.hostDesc')}>
               <Input
                 style={{ width: 180 }}
                 value={draft.host}
@@ -186,7 +172,7 @@ export const Nut = () => {
                 placeholder="192.168.1.5"
                 onChange={(e) => update({ host: e.target.value })}
               />
-            </div>
+            </SettingRow>
             {!isHostValid && (
               <span className="text-xs text-red-500">{t('settings.nut.hostInvalid')}</span>
             )}
@@ -214,13 +200,7 @@ export const Nut = () => {
               />
             </div>
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.username')}</span>
-                <span className="text-xs text-neutral-500">
-                  {t('settings.nut.credentialsDesc')}
-                </span>
-              </div>
+            <SettingRow label={t('settings.nut.username')} desc={t('settings.nut.credentialsDesc')}>
               <Input
                 style={{ width: 180 }}
                 maxLength={64}
@@ -228,7 +208,7 @@ export const Nut = () => {
                 value={draft.username}
                 onChange={(e) => update({ username: e.target.value })}
               />
-            </div>
+            </SettingRow>
 
             <div className="flex items-center justify-between">
               <div className="flex flex-col space-y-1 pr-4">
@@ -256,11 +236,7 @@ export const Nut = () => {
 
             <Divider className="my-0 opacity-50" />
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.onBattery')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.nut.onBatteryDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.nut.onBattery')} desc={t('settings.nut.onBatteryDesc')}>
               <InputNumber
                 style={{ width: 150 }}
                 min={0}
@@ -270,13 +246,9 @@ export const Nut = () => {
                 addonAfter={t('settings.nut.minutes')}
                 onChange={(value) => update({ onBatteryMinutes: value ?? 0 })}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.forceOff')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.nut.forceOffDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.nut.forceOff')} desc={t('settings.nut.forceOffDesc')}>
               <InputNumber
                 style={{ width: 150 }}
                 min={0}
@@ -286,28 +258,21 @@ export const Nut = () => {
                 addonAfter={t('settings.nut.minutes')}
                 onChange={(value) => update({ forceOffMinutes: value ?? 0 })}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.powerOn')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.nut.powerOnDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.nut.powerOn')} desc={t('settings.nut.powerOnDesc')}>
               <Switch
                 checked={draft.powerOnRestore}
                 onChange={(value) => update({ powerOnRestore: value })}
               />
-            </div>
+            </SettingRow>
 
             {draft.powerOnRestore && (
               <>
-                <div className="flex items-center justify-between">
-                  <div className="flex flex-col space-y-1 pr-4">
-                    <span className="text-sm">{t('settings.nut.minCharge')}</span>
-                    <span className="text-xs text-neutral-500">
-                      {t('settings.nut.minChargeDesc')}
-                    </span>
-                  </div>
+                <SettingRow
+                  label={t('settings.nut.minCharge')}
+                  desc={t('settings.nut.minChargeDesc')}
+                >
                   <InputNumber
                     style={{ width: 150 }}
                     min={0}
@@ -317,13 +282,9 @@ export const Nut = () => {
                     addonAfter="%"
                     onChange={(value) => update({ powerOnMinCharge: value ?? 0 })}
                   />
-                </div>
+                </SettingRow>
 
-                <div className="flex items-center justify-between">
-                  <div className="flex flex-col space-y-1 pr-4">
-                    <span className="text-sm">{t('settings.nut.delay')}</span>
-                    <span className="text-xs text-neutral-500">{t('settings.nut.delayDesc')}</span>
-                  </div>
+                <SettingRow label={t('settings.nut.delay')} desc={t('settings.nut.delayDesc')}>
                   <InputNumber
                     style={{ width: 150 }}
                     min={minDelaySeconds}
@@ -333,7 +294,7 @@ export const Nut = () => {
                     addonAfter={t('settings.nut.secondsUnit')}
                     onChange={(value) => update({ powerOnDelaySeconds: value ?? minDelaySeconds })}
                   />
-                </div>
+                </SettingRow>
               </>
             )}
 
