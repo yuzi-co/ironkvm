@@ -25,6 +25,7 @@ import { SectionHeader } from '../components/section.tsx';
 
 // The menu entries an account sees only with a grant.
 const itemGrants: Record<string, Grant> = {
+  text: 'console.control',
   media: 'library.read',
   terminal: 'terminal',
   script: 'terminal',
@@ -58,6 +59,7 @@ export const MenuIcons = () => {
     { key: 'fullscreen', icon: <MaximizeIcon size={16} />, label: 'fullscreen.toggle' },
     { key: 'collapse', icon: <XIcon size={16} />, label: 'menu.collapse' }
   ].filter((item) => {
+    if (item.key === 'tools') return can('terminal') || can('power') || can('ai');
     const grant = itemGrants[item.key];
     return !grant || can(grant);
   });

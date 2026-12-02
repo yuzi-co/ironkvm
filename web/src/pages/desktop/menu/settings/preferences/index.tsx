@@ -19,7 +19,8 @@ import { WebTitle } from './web-title.tsx';
 // another machine, or a title change to stay local.
 export const Preferences = () => {
   const { t } = useTranslation();
-  const canSetUp = useCan()('device');
+  const can = useCan();
+  const canSetUp = can('device');
 
   return (
     <>
@@ -47,11 +48,15 @@ export const Preferences = () => {
           />
           <WebTitle />
           <HostLayout />
-          <div className="mt-8">
-            <MenuAction description={t('keyboard.leaderKey.desc')}>
-              <LeaderKey />
-            </MenuAction>
-          </div>
+          {/* The key is read with console control; without it, saving would
+              overwrite a value this page never saw. */}
+          {can('console.control') && (
+            <div className="mt-8">
+              <MenuAction description={t('keyboard.leaderKey.desc')}>
+                <LeaderKey />
+              </MenuAction>
+            </div>
+          )}
         </>
       )}
     </>

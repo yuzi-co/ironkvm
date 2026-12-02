@@ -17,6 +17,7 @@ import {
   revertTarget,
   tryTargets
 } from '@/lib/slot-install.ts';
+import { useCan } from '@/hooks/useCan.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 import { useStableCallback } from '@/hooks/useStableCallback.ts';
 
@@ -39,6 +40,7 @@ export const Slots = ({ disabled }: { disabled: boolean }) => {
 
 const SlotsSection = ({ disabled }: { disabled: boolean }) => {
   const { t } = useTranslation();
+  const canReboot = useCan()('reboot');
   const [status, setStatus] = useState<SlotStatus | null>(null);
   const [loadError, setLoadError] = useState('');
   const [images, setImages] = useState<SlotImage[]>([]);
@@ -239,21 +241,23 @@ const SlotsSection = ({ disabled }: { disabled: boolean }) => {
           <span className="min-w-0 text-xs text-neutral-400">
             {t('settings.update.slots.armed', { slot: label(armed), trusted })}
           </span>
-          <Popconfirm
-            title={t('settings.update.slots.rebootTitle', { slot: label(armed) })}
-            okText={t('settings.update.confirm')}
-            cancelText={t('settings.update.cancel')}
-            disabled={blocked}
-            onConfirm={reboot}
-          >
-            <Button
-              icon={<RotateCwIcon size={15} />}
-              loading={busy === 'reboot'}
+          {canReboot && (
+            <Popconfirm
+              title={t('settings.update.slots.rebootTitle', { slot: label(armed) })}
+              okText={t('settings.update.confirm')}
+              cancelText={t('settings.update.cancel')}
               disabled={blocked}
+              onConfirm={reboot}
             >
-              {t('settings.update.slots.reboot')}
-            </Button>
-          </Popconfirm>
+              <Button
+                icon={<RotateCwIcon size={15} />}
+                loading={busy === 'reboot'}
+                disabled={blocked}
+              >
+                {t('settings.update.slots.reboot')}
+              </Button>
+            </Popconfirm>
+          )}
         </div>
       )}
 

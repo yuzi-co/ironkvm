@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import * as api from '@/api/vm.ts';
 import { showFailure } from '@/lib/feedback.ts';
 import { rebootAndReload } from '@/lib/reboot.ts';
+import { useCan } from '@/hooks/useCan.ts';
 
 type CpuFreqState = {
   running: number;
@@ -18,6 +19,7 @@ type CpuFreqState = {
 
 export const CpuFreq = () => {
   const { t } = useTranslation();
+  const canReboot = useCan()('reboot');
 
   const [isLoading, setIsLoading] = useState(false);
   const [isRebooting, setIsRebooting] = useState(false);
@@ -111,7 +113,7 @@ export const CpuFreq = () => {
 
         {state && text && (
           <>
-            {state.rebootRequired ? (
+            {state.rebootRequired && canReboot ? (
               <Popconfirm
                 placement="right"
                 title={t('settings.device.cpuFreq.rebootConfirm', { mhz: state.target })}
