@@ -87,11 +87,11 @@ against the input, rather than trusting what the tool reported about itself.
 ## Install
 
 `boot.sd` is 11.5 MB and `/boot` is a 16 MB FAT partition with about 4.5 MB
-free, so the image is written in place. The installer is the one the slot work
-already uses:
+free, so the image is written in place. The installer is the one that
+`ionmem/` uses too:
 
 ```shell
-tools/slots/device/install-boot.sh /data/boot.sd.new <sha256>
+tools/bootsd/install-boot.sh /data/boot.sd.new <sha256>
 reboot
 ```
 

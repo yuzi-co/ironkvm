@@ -143,7 +143,7 @@ docker run --rm -v "$PWD:/repo" -w /repo ironkvm-release-host \
 Then on the device:
 
 ```shell
-tools/slots/device/install-boot.sh /data/boot.sd.new <sha256>
+tools/bootsd/install-boot.sh /data/boot.sd.new <sha256>
 reboot
 ```
 
