@@ -71,6 +71,7 @@ func newHarness(t *testing.T) *harness {
 			PowerLEDConnected: func() bool { return h.ledConnected },
 			PowerLED:          func() (bool, error) { return h.hostOn, h.ledErr },
 			Sleep:             func(time.Duration) {},
+			Gate:              &hostpower.Gate{},
 		}),
 	})
 	return h

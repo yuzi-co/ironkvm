@@ -12,6 +12,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"NanoKVM-Server/authn"
+	"NanoKVM-Server/service/hostpower"
 )
 
 // The fuzz tests feed the packet parsers and the handshake whatever a
@@ -102,15 +103,20 @@ func newFuzzEnv(f *testing.F) *fuzzEnv {
 	copy(guid[:], testGUIDValue)
 	env.s = New(Deps{
 		// A press does nothing: millions of them must not pile up anywhere.
-		PressButton:       func(string, time.Duration) error { return nil },
-		PowerLED:          func() (bool, error) { return true, nil },
-		PowerLEDConnected: func() bool { return true },
-		Accounts:          accounts,
-		Keyring:           keyring,
-		Limiter:           nopLimiter{},
-		FirmwareVersion:   func() string { return "2.4.1" },
-		GUID:              guid,
-		Now:               func() time.Time { return env.now },
+		Power: hostpower.New(hostpower.Deps{
+			PressButton:       func(string, time.Duration) error { return nil },
+			PowerLED:          func() (bool, error) { return true, nil },
+			PowerLEDConnected: func() bool { return true },
+			Sleep:             func(time.Duration) {},
+			Gate:              &hostpower.Gate{},
+			Settle:            time.Nanosecond,
+		}),
+		Accounts:        accounts,
+		Keyring:         keyring,
+		Limiter:         nopLimiter{},
+		FirmwareVersion: func() string { return "2.4.1" },
+		GUID:            guid,
+		Now:             func() time.Time { return env.now },
 	})
 	return env
 }

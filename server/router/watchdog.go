@@ -38,7 +38,7 @@ func watchdogRouter(r *gin.Engine) {
 		PowerLED:          vm.PowerLED,
 
 		Ping:        watchdog.Ping,
-		PressButton: auditedPressWith("watchdog", vm.PressButtonQuiet),
+		PressButton: auditedPress("watchdog", vm.PressHeldQuiet),
 
 		Log: watchdog.OpenLog(watchdogLogDir),
 	})

@@ -70,7 +70,7 @@ func TestIpmitoolReadsStatusAndPowersOn(t *testing.T) {
 				t.Fatalf("power status:\n%s", out)
 			}
 			run("power", "on")
-			if got := env.host.waitForPresses(t, env.service, 1); !reflect.DeepEqual(got, []string{"power 800ms"}) {
+			if got := env.host.waitForPresses(t, 1); !reflect.DeepEqual(got, []string{"power 800ms"}) {
 				t.Fatalf("power on pressed %v", got)
 			}
 			env.host.setLED(on())
@@ -95,7 +95,7 @@ func TestIpmitoolReadsStatusAndPowersOn(t *testing.T) {
 			} {
 				run("power", step.action)
 				want = append(want, step.presses...)
-				if got := env.host.waitForPresses(t, env.service, len(want)); !reflect.DeepEqual(got, want) {
+				if got := env.host.waitForPresses(t, len(want)); !reflect.DeepEqual(got, want) {
 					t.Fatalf("power %s: pressed %v, want %v", step.action, got, want)
 				}
 			}

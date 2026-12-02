@@ -15,6 +15,7 @@ import (
 
 	"NanoKVM-Server/authn"
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/service/hostpower"
 )
 
 // fakeHost stands in for the buttons, the power LED and the drives.
@@ -50,7 +51,7 @@ func (f *fakeHost) pressButton(kind string, d time.Duration) error {
 		return f.pressErr
 	}
 	f.presses = append(f.presses, fmt.Sprintf("%s %s", kind, d))
-	if f.offAfterPower && kind == ButtonPower {
+	if f.offAfterPower && kind == hostpower.ButtonPower {
 		off := false
 		f.led = &off
 	}
@@ -252,11 +253,15 @@ func newHarness(t *testing.T) *harness {
 	}
 
 	h.service = New(Deps{
-		PressButton: h.host.pressButton,
-		PowerLED:    h.host.powerLED,
-		PowerLEDConnected: func() bool {
-			return h.ledWired
-		},
+		Power: hostpower.New(hostpower.Deps{
+			PressButton: h.host.pressButton,
+			PowerLED:    h.host.powerLED,
+			PowerLEDConnected: func() bool {
+				return h.ledWired
+			},
+			Sleep: func(time.Duration) {},
+			Gate:  &hostpower.Gate{},
+		}),
 		ListDrives:  h.host.listDrives,
 		InsertDrive: h.host.insertDrive,
 		EjectDrive:  h.host.ejectDrive,

@@ -17,6 +17,7 @@ import (
 	"NanoKVM-Server/proto"
 	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/events"
+	"NanoKVM-Server/service/hostpower"
 	"NanoKVM-Server/utils/gpiocdev"
 )
 
@@ -114,8 +115,8 @@ func pressDuration(milliseconds uint) time.Duration {
 
 // The two front-panel buttons the board is wired to.
 const (
-	ButtonPower = "power"
-	ButtonReset = "reset"
+	ButtonPower = hostpower.ButtonPower
+	ButtonReset = hostpower.ButtonReset
 )
 
 var (
@@ -123,18 +124,19 @@ var (
 	errPressOutOfRange = errors.New("press duration out of range")
 )
 
-// buttonMu is held for the whole of a press, whichever button it is and
-// whoever asked for it. The UI and Redfish both press through PressButton,
-// so a Redfish reset never lands in the middle of a power press from the UI,
-// or the other way round.
-var buttonMu sync.Mutex
-
 // PressButton holds the power or the reset button for d, then releases it.
 // It returns once the button is up again, and tells the event bus about it.
-// Every caller that acts for a person (the UI, Redfish, IPMI, a sequence) comes
-// here; the watchdog reports its own presses and uses PressButtonQuiet.
+// Every caller that presses as it is told (the UI, MCP, the agent, a sequence)
+// comes here. It takes the host's power gate, so it waits for another press,
+// and never lands in the middle of a power cycle.
 func PressButton(kind string, d time.Duration) error {
-	if err := PressButtonQuiet(kind, d); err != nil {
+	return hostpower.Host.Press(func() error { return PressHeld(kind, d) })
+}
+
+// PressHeld is PressButton for a caller that already holds the gate: a
+// hostpower.Power, which serves Redfish, IPMI and the NUT client.
+func PressHeld(kind string, d time.Duration) error {
+	if err := PressHeldQuiet(kind, d); err != nil {
 		return err
 	}
 
@@ -151,8 +153,9 @@ func PressButton(kind string, d time.Duration) error {
 	return nil
 }
 
-// PressButtonQuiet is PressButton without the event.
-func PressButtonQuiet(kind string, d time.Duration) error {
+// PressHeldQuiet is PressHeld without the event, for the watchdog, which
+// reports its own presses.
+func PressHeldQuiet(kind string, d time.Duration) error {
 	conf := config.GetInstance().Hardware
 
 	var device string
@@ -168,9 +171,6 @@ func PressButtonQuiet(kind string, d time.Duration) error {
 	if d <= 0 || d > maxPressDuration {
 		return fmt.Errorf("%w: %s", errPressOutOfRange, d)
 	}
-
-	buttonMu.Lock()
-	defer buttonMu.Unlock()
 
 	return writeGpio(device, d)
 }

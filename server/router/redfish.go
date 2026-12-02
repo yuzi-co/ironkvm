@@ -21,9 +21,7 @@ var redfishUUIDFile = redfish.UUIDFile
 
 func redfishRouter(r *gin.Engine) {
 	service := redfish.New(redfish.Deps{
-		PressButton:       auditedPress("redfish"),
-		PowerLED:          vm.PowerLED,
-		PowerLEDConnected: vm.PowerLEDConnected,
+		Power: hostPower("redfish"),
 
 		ListDrives:  storage.ListDrives,
 		InsertDrive: storage.InsertDrive,

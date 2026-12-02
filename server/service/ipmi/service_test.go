@@ -162,7 +162,10 @@ func TestAWrongPasswordFailsAtRAKP3(t *testing.T) {
 	if len(env.limiter.failed) != 1 || env.limiter.failed[0] != "127.0.0.1/"+adminName {
 		t.Fatalf("limiter failures %v", env.limiter.failed)
 	}
-	if n := len(env.service.sessions); n != 0 {
+	env.service.mu.Lock()
+	n := len(env.service.sessions)
+	env.service.mu.Unlock()
+	if n != 0 {
 		t.Fatalf("%d sessions left after a failed login", n)
 	}
 }
@@ -293,7 +296,7 @@ func TestARequestSentAgainIsNotRunTwice(t *testing.T) {
 			t.Fatalf("cc %#x, %v", cc, err)
 		}
 	}
-	if got := env.host.waitForPresses(t, env.service, 1); len(got) != 1 {
+	if got := env.host.waitForPresses(t, 1); len(got) != 1 {
 		t.Fatalf("presses %v", got)
 	}
 }

@@ -17,6 +17,7 @@ import (
 
 	"NanoKVM-Server/authn"
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/service/hostpower"
 )
 
 // The resource paths. The service has exactly one of each, with the ID 1.
@@ -41,14 +42,8 @@ const (
 // Deps is everything the service reaches outside this package. The router
 // wires the real ones; tests pass fakes.
 type Deps struct {
-	// PressButton holds ButtonPower or ButtonReset for d.
-	PressButton func(kind string, d time.Duration) error
-	// PowerLED reports whether the host's power LED is lit.
-	PowerLED func() (bool, error)
-	// PowerLEDConnected reports whether the owner has said the LED header is
-	// wired. When it is not, the LED is never read: the state is unknown.
-	// Nil means wired.
-	PowerLEDConnected func() bool
+	// Power reads the host's power LED and presses its buttons.
+	Power *hostpower.Power
 
 	ListDrives  func() ([]proto.DriveInfo, error)
 	InsertDrive func(id string, file string, ro bool) error
@@ -84,12 +79,6 @@ type Deps struct {
 	// clients need.
 	HTTPS func() bool
 }
-
-// The buttons PressButton accepts. They are the names service/vm uses.
-const (
-	ButtonPower = "power"
-	ButtonReset = "reset"
-)
 
 // Accounts is the part of authn.Store the service uses.
 type Accounts interface {
@@ -131,9 +120,6 @@ type Service struct {
 	sessions    *sessionStore
 	credentials *credentialCache
 
-	// resetMu serializes Reset actions from the LED read to the settle time
-	// after the press.
-	resetMu sync.Mutex
 	// switchMu serializes changes to the enabled setting.
 	switchMu sync.Mutex
 }
@@ -141,9 +127,6 @@ type Service struct {
 func New(deps Deps) *Service {
 	if deps.Now == nil {
 		deps.Now = time.Now
-	}
-	if deps.PowerLEDConnected == nil {
-		deps.PowerLEDConnected = func() bool { return true }
 	}
 	if deps.Enabled == nil {
 		deps.Enabled = func() bool { return true }

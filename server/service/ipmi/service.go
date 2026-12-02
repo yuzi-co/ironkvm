@@ -14,27 +14,17 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"NanoKVM-Server/authn"
+	"NanoKVM-Server/service/hostpower"
 )
 
 // Port is the RMCP port, where every IPMI client looks.
 const Port = 623
 
-// The buttons PressButton accepts. They are the names service/vm uses.
-const (
-	ButtonPower = "power"
-	ButtonReset = "reset"
-)
-
 // Deps is everything the service reaches outside this package. The router
 // wires the real ones; tests pass fakes.
 type Deps struct {
-	// PressButton holds ButtonPower or ButtonReset for d.
-	PressButton func(kind string, d time.Duration) error
-	// PowerLED reports whether the host's power LED is lit.
-	PowerLED func() (bool, error)
-	// PowerLEDConnected reports whether the owner has said the LED header is
-	// wired. When it is not, the LED is never read: the state is unknown.
-	PowerLEDConnected func() bool
+	// Power reads the host's power LED and presses its buttons.
+	Power *hostpower.Power
 
 	Accounts Accounts
 	// Keyring opens the sealed IPMI passwords.
@@ -91,9 +81,6 @@ type Service struct {
 	conn     net.PacketConn
 	sessions map[uint32]*session
 
-	// powerMu is held from the LED read that plans a Chassis Control press
-	// until the host has had time to follow it.
-	powerMu sync.Mutex
 	// switchMu serializes changes to the enabled setting.
 	switchMu sync.Mutex
 }
@@ -101,9 +88,6 @@ type Service struct {
 func New(deps Deps) *Service {
 	if deps.Now == nil {
 		deps.Now = time.Now
-	}
-	if deps.PowerLEDConnected == nil {
-		deps.PowerLEDConnected = func() bool { return true }
 	}
 	if deps.Enabled == nil {
 		deps.Enabled = func() bool { return false }

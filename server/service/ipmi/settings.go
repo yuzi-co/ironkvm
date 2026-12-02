@@ -101,7 +101,7 @@ func (s *Service) GetSettings(c *gin.Context) {
 	rsp.OkRspWithData(c, &Settings{
 		Enabled:  s.deps.Enabled(),
 		Port:     Port,
-		PowerLED: s.deps.PowerLEDConnected(),
+		PowerLED: s.deps.Power.LEDConnected(),
 		Users:    rows,
 	})
 }

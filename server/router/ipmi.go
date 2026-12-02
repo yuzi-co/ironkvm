@@ -22,9 +22,7 @@ var ipmiKeyFile = ipmi.KeyFile
 
 func ipmiRouter(r *gin.Engine) {
 	service := ipmi.New(ipmi.Deps{
-		PressButton:       auditedPress("ipmi"),
-		PowerLED:          vm.PowerLED,
-		PowerLEDConnected: vm.PowerLEDConnected,
+		Power: hostPower("ipmi"),
 
 		Accounts: authn.DefaultStore,
 		Keyring:  ipmi.NewKeyring(ipmiKeyFile),

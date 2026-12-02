@@ -99,7 +99,8 @@ type Deps struct {
 	// Ping reports whether host answered one echo request.
 	Ping func(ctx context.Context, host string) bool
 
-	// PressButton holds "power" or "reset" for d.
+	// PressButton holds "power" or "reset" for d, with the host's power gate
+	// held.
 	PressButton func(kind string, d time.Duration) error
 
 	Log *Log

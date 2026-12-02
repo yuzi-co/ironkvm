@@ -5,9 +5,7 @@ import (
 
 	"NanoKVM-Server/authn"
 	"NanoKVM-Server/middleware"
-	"NanoKVM-Server/service/hostpower"
 	"NanoKVM-Server/service/nut"
-	"NanoKVM-Server/service/vm"
 )
 
 func nutRouter(r *gin.Engine) {
@@ -19,11 +17,7 @@ func nutRouter(r *gin.Engine) {
 		Password:    password.Get,
 		SetPassword: password.Set,
 
-		Power: hostpower.New(hostpower.Deps{
-			PressButton:       vm.PressButton,
-			PowerLEDConnected: vm.PowerLEDConnected,
-			PowerLED:          vm.PowerLED,
-		}),
+		Power: hostPower("nut"),
 	})
 	service.Start()
 

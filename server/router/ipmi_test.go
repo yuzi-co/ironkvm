@@ -7,16 +7,7 @@ import (
 	"testing"
 
 	"NanoKVM-Server/config"
-	"NanoKVM-Server/service/ipmi"
-	"NanoKVM-Server/service/vm"
 )
-
-func TestIPMIButtonNamesAreTheOnesVMPresses(t *testing.T) {
-	if ipmi.ButtonPower != vm.ButtonPower || ipmi.ButtonReset != vm.ButtonReset {
-		t.Fatalf("ipmi presses %q and %q, vm knows %q and %q",
-			ipmi.ButtonPower, ipmi.ButtonReset, vm.ButtonPower, vm.ButtonReset)
-	}
-}
 
 // The GUID goes out the way SMBIOS writes one: the first three fields of
 // the UUID byte-swapped, the rest as they are.
