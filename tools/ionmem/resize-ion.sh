@@ -62,10 +62,10 @@ MIN_SIZE=73351168
 # device tree it came from.
 ALIGN=1048576
 
-# One FIT layout, described in one place. tools/fbmem and tools/slots build the
-# same image with a different payload swapped in, and a second copy of this
+# One FIT layout, described in one place. tools/fbmem builds the same
+# image with a different payload swapped in, and a second copy of this
 # template would drift.
-ITS_IN="$HERE/../slots/boot.its.in"
+ITS_IN="$HERE/../bootsd/boot.its.in"
 
 [ -f "$ORIG" ]   || { echo "no such file: $ORIG"; exit 1; }
 [ -f "$ITS_IN" ] || { echo "missing FIT template: $ITS_IN"; exit 1; }
@@ -222,7 +222,7 @@ cat <<EOF
 
   Copy it to the device, then:
 
-    tools/slots/device/install-boot.sh /data/boot.sd.new <sha256>
+    tools/bootsd/install-boot.sh /data/boot.sd.new <sha256>
     reboot
 
   It keeps a stock image at /data/boot.sd.orig the first time it runs.

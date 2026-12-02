@@ -2,6 +2,7 @@
 #define VI_STATE_SHARED_HPP_
 
 #include <fcntl.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -156,6 +157,23 @@ struct SharedState {
 	uint32_t updated_ms;
 	State state;
 };
+
+// The same offsets are asserted in libkvm-v4l2's kvm_vision_v4l2.c, which
+// writes this file on the mainline kernel with its own C copy of the struct.
+#define VI_STATE_AT(field, offset) \
+	static_assert(offsetof(SharedState, field) == (offset), "VI state: " #field)
+VI_STATE_AT(sequence, 0);
+VI_STATE_AT(magic, 4);
+VI_STATE_AT(version, 8);
+VI_STATE_AT(updated_ms, 12);
+VI_STATE_AT(state.dev_fps, 16);
+VI_STATE_AT(state.fps, 20);
+VI_STATE_AT(state.width_gt, 24);
+VI_STATE_AT(state.width_ls, 28);
+VI_STATE_AT(state.height_gt, 32);
+VI_STATE_AT(state.height_ls, 36);
+#undef VI_STATE_AT
+static_assert(sizeof(SharedState) == 40, "VI state: size");
 
 } // namespace detail
 

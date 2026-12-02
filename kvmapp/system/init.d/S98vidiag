@@ -22,6 +22,11 @@
 # last is what the sweep below depends on: the drivers load first, so their
 # errors are already in the file when the reader starts.
 #
+# Vendor 5.10 kernel only. Every line the filter keeps comes from that kernel's
+# video drivers or from the vendor libkvm, and a mainline kernel has neither. On
+# a mainline slot the reader kept nothing and held two tails and three shells;
+# S98supervise bounds the server's log there.
+#
 # The script starts a background reader and returns. If the reader stops, the
 # KVM is unaffected. Nothing here is in the path of the video service.
 
@@ -34,7 +39,7 @@ PIDFILE=/tmp/vidiag.pid
 # can create a file there, and a PID planted by another account would make
 # stop kill that account's choice of process.
 pid_read() {
-    [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = 0 ] && cat "$1"
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && cat "$1"
 }
 
 # The server's own output. libkvm reports a capture pipeline that does not
@@ -256,6 +261,14 @@ collect() {
 }
 
 start() {
+    case "${KERNEL_RELEASE:-$(uname -r)}" in
+        5.10*) ;;
+        *)
+            echo "vidiag: not the vendor kernel, nothing to collect"
+            return 0
+            ;;
+    esac
+
     # Refuse rather than write to the root filesystem. If /data is not mounted,
     # creating the directory would put the log on the boot medium instead.
     grep -q ' /data ' /proc/mounts 2>/dev/null || {

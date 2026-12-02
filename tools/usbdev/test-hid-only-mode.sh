@@ -57,4 +57,19 @@ run "$ACTION"
 grep -q "S03usbhid" "$WORK/out"
 t "with the marker and no S03usbhid it says so and stays normal" $?
 
+# The two scripts repeat twelve functions. A shared file would end that and
+# would also be one more file whose absence costs the board its keyboard: an
+# update moves /kvmapp aside while /etc/init.d stays. So the copies stay, and
+# each one has to be the same code in both.
+HID=$(dirname "$S03")/S03usbhid
+code() { sed -n "/^$2() *{/,/^}/p" "$1" | grep -v '^ *#'; }
+[ -f "$HID" ] &&
+for f in usb_unbind usb_bind usb_devinfo set_otg_role usb_identity_read \
+    usb_identity_field usb_identity_legacy usb_identity_id usb_identity_string \
+    usb_identity_serial restart_usb_dev restart_phy
+do
+    [ -n "$(code "$S03" "$f")" ] && [ "$(code "$S03" "$f")" = "$(code "$HID" "$f")" ]
+    t "$f is the same in S03usbhid" $?
+done
+
 exit $fails

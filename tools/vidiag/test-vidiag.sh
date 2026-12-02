@@ -216,6 +216,28 @@ trim_case "one byte over the cap, emptied"    1001 1000 trimmed 0
 trim_case "no server log yet, and no message" absent 1000 kept  absent
 
 echo
+echo "===== no reader on a mainline kernel ====="
+# start is the script's own, with setsid and the mount table stubbed, so no
+# collector runs here. The vendor kernel reaches setsid and mainline does not.
+sed -n '/^start() {$/,/^}$/p' "$VD" > "$WORK/start.sh"
+kernel_case() {
+    KERNEL_RELEASE=$1 LOG_DIR="$WORK/diag" PIDFILE="$WORK/pid" LOG="$WORK/l" sh -c '
+        grep() { return 0; }
+        rotate_if_large() { :; }
+        setsid() { :; }
+        . "$0"
+        start
+        wait
+    ' "$WORK/start.sh" > /dev/null 2>&1
+    [ -s "$WORK/pid" ] && got=started || got=idle
+    rm -f "$WORK/pid"
+    [ "$got" = "$2" ] && note "kernel $1 -> $got" OK \
+        || note "kernel $1 -> $got, want $2" FAIL
+}
+kernel_case 5.10.4-tag- started
+kernel_case 7.3.0-ironkvm.5 idle
+
+echo
 if [ "$fails" -eq 0 ]; then
     echo "all cases passed"
 else

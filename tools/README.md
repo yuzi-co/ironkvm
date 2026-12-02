@@ -4,14 +4,15 @@ Scripts for work that happens on or to a device, rather than inside one of the
 four deliverables. Nothing here is part of a build or an install package; these
 are operator tools.
 
-The A/B slot tooling that used to be in `tools/abslots` lives in the ironkvm-dist repository.
+The A/B slot tooling that used to be in `tools/abslots` lives in the ironkvm-dist repository. It
+replaced the loop-image slots that used to be in `tools/slots`.
 
 | Path          | What it does                                                          |
 | ------------- | --------------------------------------------------------------------- |
 | `build/`      | App-only cross-compile toolchain: `NanoKVM-Server` without MaixCDK.    |
 | `build/test-pinned-inputs.sh` | Hold both builder images to a pinned MaixCDK commit and a checksum for every archive they download. |
 | `build/test-pinned-actions.sh` | Hold every GitHub action in `.github/workflows/` to a commit sha, not to a tag that its owner can move. |
-| `slots/`      | A/B root filesystems: patch the initramfs, build and install a slot.   |
+| `bootsd/`     | The FIT layout of `boot.sd`, and the script that installs one on a device. |
 | `zram/`       | Build `zram.ko`/`zsmalloc.ko` for the stock kernel. The web UI enables them. |
 | `fbmem/`      | Disable the unused framebuffer reservation in `boot.sd`. Returns 8MB.  |
 | `ionmem/`     | Shrink the ION carveout in `boot.sd`. Returns 19MB at the size installed. |
@@ -269,7 +270,7 @@ inside the initramfs carries 402 applets, but `losetup` is not one of the names
 that exists on disk. Calling it fails with `rc=127` even though the applet is
 compiled in — "the applet is present" and "this script can invoke it" are
 different questions. Reach anything outside the twelve as `/busybox <applet>`.
-`slots/test-commands.sh` checks this and is worth running after any init edit.
+`abslots/test-commands.sh` in ironkvm-dist checks this and is worth running after any init edit.
 
 **`mknod` fails on a bind-mounted host directory.** The initramfs contains
 `dev/console` as a character device. Unpacking and repacking it on a mount from
@@ -305,14 +306,14 @@ this board: 1266s to carrier before, 7s after.
 **A green check is worth what its failure mode is worth.** Several checks here
 pass trivially unless deliberately provoked: a symlink test that follows into a
 dangling target, a scenario harness that stubs a shell function while the code
-calls an absolute path. `slots/test-mutation.sh` exists because of this — it
+calls an absolute path. `abslots/test-mutation.sh` in ironkvm-dist exists because of this — it
 breaks the init on purpose and fails if the checks do not notice.
 
 **A background loop in an init script holds your ssh session open.** `( ... ) &`
 inherits the calling shell's stdout, so a child that never exits keeps the file
 descriptor open and the ssh command never returns. Started by `init` at boot
 this is invisible; started by hand to test it looks like a hung board. Redirect
-the subshell: `( ... ) < /dev/null > /dev/null 2>&1 &`. `slots/device/S00awatchdog`
+the subshell: `( ... ) < /dev/null > /dev/null 2>&1 &`. ironkvm-dist's `S00awatchdog`
 and `oled/S97oled-nudge` both do, and `build/README.md` records the same trap for
 `S95nanokvm`, which needs `setsid` because it is the server being backgrounded.
 
@@ -373,7 +374,7 @@ prebuilt did not have. Only `libc`, `libstdc++`, `libgomp`, `libgcc_s` and
 **A boot that answers ping and nothing else needs the card out.** `/boot/slot`
 selects the root filesystem and lives on a FAT partition, so changing it needs a
 shell on the board. A slot that mounts and then starts no listener gives you
-neither. `slots/device/S00awatchdog` reverts the marker if the board proves
+neither. ironkvm-dist's `abslots/device/S00awatchdog` reverts the marker if the board proves
 unreachable, and an instrumented `rcS` records which script failed. Install both
 in a slot before trying it, not after.
 
@@ -991,7 +992,8 @@ still sorts last, because `vidiag` follows `supervise` and `tailscaled`.
 | sources | `/var/log/messages`, and `/tmp/nanokvm-server.log` |
 | rotates at | 256KB |
 | stops after | 200 lines for each source in one boot, and says so in the log |
-| empties the server log at | 128KB |
+| empties the server log at | 128KB (`S98supervise` at 256KB, on every kernel) |
+| runs on | the vendor 5.10 kernel only |
 | control | `/etc/init.d/S98vidiag` with `start`, `stop` or `restart` |
 | tests | `tools/vidiag/test-vidiag.sh`, `tools/vidiag/test-restart-space.sh` |
 

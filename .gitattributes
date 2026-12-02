@@ -61,8 +61,7 @@ kvmapp/picoclaw/**/*.yaml   text eol=lf
 # tree. text=auto still leaves real binaries alone, which matters because
 # tools/nanokvm_update_edid/ has a compiled one committed in it.
 tools/**                    text=auto eol=lf
-tools/slots/*.inc           text eol=lf
-tools/slots/*.its.in        text eol=lf
+tools/bootsd/*.its.in       text eol=lf
 *.sh                        text eol=lf
 
 # The builder image entry point. Docker execs it directly, and with CRLF the

@@ -54,7 +54,7 @@ PIDFILE=/tmp/supervise.pid
 # can create a file there, and a PID planted by another account would make
 # stop kill that account's choice of process.
 pid_read() {
-    [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = 0 ] && cat "$1"
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && cat "$1"
 }
 
 # Escalation thresholds. Each takes an environment override in the same style as
@@ -90,8 +90,8 @@ SSHD_INIT=${SSHD_INIT:-/etc/init.d/S50sshd}
 #
 # Append, and do not empty the file. S95nanokvm empties it, because a restart
 # there replaces everything in /tmp. A crash restart keeps what the dead server
-# said, and what it said last is the most useful part. S98vidiag empties the
-# file when it passes 128KB.
+# said, and what it said last is the most useful part. trim_server_log below
+# bounds it.
 SERVER_LOG=/tmp/nanokvm-server.log
 
 # --- log ---
@@ -807,6 +807,29 @@ run_recorded() {
 }
 # --- end exit record ---
 
+# --- server log ---
+# Bound the server's log. It is in tmpfs, and libkvm prints on some error paths
+# once per frame, so a pipeline that fails in a loop would fill tmpfs and stop
+# everything that keeps its state there.
+#
+# The limit is above the 128KB at which S98vidiag empties the same file, so
+# where that runs (the vendor kernel) it still acts first. The size costs a wc,
+# so it is asked once every sixth pass: a minute, in which one line per frame
+# is under half a megabyte.
+#
+# Emptying the file under a writer is safe. Every writer opens it with
+# O_APPEND, so the next write goes to the start and leaves no gap.
+trim_server_log() {
+    TRIM_PASS=$(( ${TRIM_PASS:-0} + 1 ))
+    [ "$TRIM_PASS" -ge 6 ] || return 0
+    TRIM_PASS=0
+    [ -f "$SERVER_LOG" ] || return 0
+    size=$(wc -c < "$SERVER_LOG" 2>/dev/null)
+    [ "${size:-0}" -gt 262144 ] || return 0
+    echo "--- server log passed 262144 bytes and was emptied ---" > "$SERVER_LOG"
+}
+# --- end server log ---
+
 binary_present() {
     [ -x "$SERVER_BIN" ]
 }
@@ -983,6 +1006,7 @@ watch_loop() {
     while :; do
         sleep "$INTERVAL"
         tick
+        trim_server_log
 
         serving
         answered=$?

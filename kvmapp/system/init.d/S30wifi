@@ -11,7 +11,7 @@ APFLAG_FILE=/tmp/wifiap
 # can create a file there, and a PID planted by another account would make
 # stop kill that account's choice of process.
 pid_read() {
-    [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = 0 ] && cat "$1"
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && cat "$1"
 }
 
 # The wireless interface. A second board names it something else, so the name
@@ -23,12 +23,8 @@ pid_read() {
 # installs the application tarball instead, and that install.sh comes from the
 # official base tarball, which the fork cannot change: nothing puts the reader
 # on PATH there. So the second step is the copy the tarball carries.
-DEVINFO=${DEVINFO:-ironkvm-deviceinfo}
 DEVINFO_TARBALL=${DEVINFO_TARBALL:-/kvmapp/system/ironkvm-deviceinfo}
-if [ "$DEVINFO" = ironkvm-deviceinfo ] && ! command -v "$DEVINFO" > /dev/null 2>&1
-then
-    DEVINFO=$DEVINFO_TARBALL
-fi
+DEVINFO=${DEVINFO:-$(command -v ironkvm-deviceinfo || echo "$DEVINFO_TARBALL")}
 
 # An absent key is an answer and not a gap: a description that can be read and
 # names no wireless interface is a board with no radio, and there is nothing

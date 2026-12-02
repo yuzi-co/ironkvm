@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -359,6 +360,22 @@ struct kvmv_vi_state {
 	uint32_t height_gt;
 	uint32_t height_ls;
 };
+
+/* The same offsets are asserted beside SharedState in vi_state_shared.hpp. */
+#define VI_STATE_AT(field, offset) \
+	_Static_assert(offsetof(struct kvmv_vi_state, field) == (offset), "VI state: " #field)
+VI_STATE_AT(sequence, 0);
+VI_STATE_AT(magic, 4);
+VI_STATE_AT(version, 8);
+VI_STATE_AT(updated_ms, 12);
+VI_STATE_AT(dev_fps, 16);
+VI_STATE_AT(fps, 20);
+VI_STATE_AT(width_gt, 24);
+VI_STATE_AT(width_ls, 28);
+VI_STATE_AT(height_gt, 32);
+VI_STATE_AT(height_ls, 36);
+#undef VI_STATE_AT
+_Static_assert(sizeof(struct kvmv_vi_state) == 40, "VI state: size");
 
 /*
  * Publish the HDMI signal as the vendor library's VI state. There is no

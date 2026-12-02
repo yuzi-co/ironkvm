@@ -24,7 +24,6 @@
 #include "system_init.h"
 #include "oled_ctrl.h"
 #include "oled_ui.h"
-#include "hdmi.h"
 
 #define IP_Change_time 				5000
 #define QR_Change_time 				5000
@@ -46,16 +45,10 @@ typedef struct {
 	uint8_t wifi_route[16] = {0};	// route ip
 	uint8_t eth_addr[16] = {0};		// ETH ip
 	uint8_t wifi_addr[16] = {0};	// WiFi ip
-	uint8_t tail_addr[16] = {0};	// Tailscale ip
-	uint8_t rndis_addr[16] = {0};	// RNDIS ip
 	int8_t  eth_state = -1;			// cat /sys/class/net/eth0/carrier
 	int8_t  wifi_state = -1;		// cat /sys/class/net/wlan0/carrier
-	int8_t  tail_state = -1;		// ifconfig tailscale0 | grep 'inet addr' | awk '{print $2}'
 	int8_t  hdmi_state = -1;		// Shared VI state, with a native fallback on failure
 	int8_t  usb_state = -1;			// cat /sys/class/udc/4340000.usb/state
-	int8_t  hid_state = -1;			// (exist?) /sys/kernel/config/usb_gadget/g0/configs/c.1/hid.GSn(n=012)
-	int8_t  rndis_state = -1;		// (exist?) /sys/kernel/config/usb_gadget/g0/configs/c.1/rndis.usb0
-	int8_t  udisk_state = -1;		// (exist?) /sys/kernel/config/usb_gadget/g0/configs/c.1/mass_storage.disk0
 	int8_t  host_pwr_state = -1;	// cat /sys/class/gpio/gpio504/value
 	int16_t hdmi_width = 0;			// cat /kvmapp/kvm/width
 	int16_t hdmi_height = 0;		// cat /kvmapp/kvm/height
@@ -68,7 +61,6 @@ typedef struct {
 	int8_t wifi_config_process = -1;	// 1:QR;2:Test;3:IP;
 	char wifi_ap_pass[11] = {0};	// AP_KEY_LEN characters and the NUL
     uint8_t oled_sleep_state = 0;	// 0:wakeup; 1:sleep;
-	int8_t reconvery_update = 0;	// 0:Undetected; 1:Needs Update; 2:Update finish; -1:not need to update
 	uint8_t ping_allow = 1;
 } kvm_sys_state_t;
 
@@ -79,16 +71,10 @@ typedef struct {
 	uint8_t wifi_route[16] = {0};	// route ip
 	uint8_t eth_addr[16] = {0};		// ETH ip
 	uint8_t wifi_addr[16] = {0};	// WiFi ip
-	uint8_t tail_addr[16] = {0};	// Tailscale ip
-	uint8_t rndis_addr[16] = {0};	// RNDIS ip
 	int8_t  eth_state = -1;			// cat /sys/class/net/eth0/carrier
 	int8_t  wifi_state = -1;		// cat /sys/class/net/wlan0/carrier
-	int8_t  tail_state = -1;		// ifconfig tailscale0 | grep inet\ addr | awk '{print $2}'
 	int8_t  hdmi_state = -1;		// Shared VI state, with a native fallback on failure
 	int8_t  usb_state = -1;			// cat /sys/class/udc/4340000.usb/state
-	int8_t  hid_state = -1;			// (exist?) /sys/kernel/config/usb_gadget/g0/configs/c.1/hid.GSn(n=012)
-	int8_t  rndis_state = -1;		// (exist?) /sys/kernel/config/usb_gadget/g0/configs/c.1/rndis.usb0
-	int8_t  udisk_state = -1;		// (exist?) /sys/kernel/config/usb_gadget/g0/configs/c.1/mass_storage.disk0
 	int8_t  host_pwr_state = -1;	// cat /sys/class/gpio/gpio504/value
 	int16_t hdmi_width = -1;		// cat /kvmapp/kvm/width
 	int16_t hdmi_height = -1;		// cat /kvmapp/kvm/height
