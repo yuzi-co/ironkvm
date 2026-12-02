@@ -6,12 +6,13 @@ import (
 	"NanoKVM-Server/authn"
 	"NanoKVM-Server/middleware"
 	"NanoKVM-Server/service/sequence"
+	"NanoKVM-Server/service/vm"
 )
 
 // sequenceRouter serves the key auto-tap and the macros, which the server
 // plays as timed input sequences (service/sequence).
 func sequenceRouter(r *gin.Engine) {
-	sequence.SetATX(auditedPress("macro"))
+	sequence.SetATX(auditedPress("macro", vm.PressButton))
 	service := sequence.NewService()
 	api := r.Group("/api").Use(middleware.CheckToken())
 

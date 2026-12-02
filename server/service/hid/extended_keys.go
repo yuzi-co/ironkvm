@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/service/agent"
 	"NanoKVM-Server/service/inputcontrol"
 
 	"github.com/gin-gonic/gin"
@@ -127,7 +128,7 @@ func (s *Service) SendKey(c *gin.Context) {
 
 	manual := s.newManualSession()
 	defer manual.Close()
-	reservation, err := manual.Reserve(c.Request.Context(), inputcontrol.ManualAbsoluteMouse, false, nil)
+	reservation, err := manual.Reserve(c.Request.Context(), inputcontrol.ManualAbsoluteMouse, false, agent.AllowsManualInput)
 	if err != nil {
 		log.Errorf("hid key failed to acquire HID control: %v", err)
 		rsp.ErrRsp(c, -3, "HID control is busy")

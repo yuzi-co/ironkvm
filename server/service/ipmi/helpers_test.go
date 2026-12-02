@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"NanoKVM-Server/authn"
+	"NanoKVM-Server/service/audit"
+	"NanoKVM-Server/service/hostpower"
 )
 
 // fakeHost stands in for the buttons and the power LED. No test in this
@@ -22,6 +25,8 @@ type fakeHost struct {
 	ledErr   error
 	pressErr error
 	presses  []string
+
+	gate hostpower.Gate
 }
 
 func (f *fakeHost) pressButton(kind string, d time.Duration) error {
@@ -65,13 +70,13 @@ func (f *fakeHost) pressed() []string {
 }
 
 // waitForPresses waits for the presses a Chassis Control started, and for
-// the lock after them to be free again.
-func (f *fakeHost) waitForPresses(t *testing.T, s *Service, want int) []string {
+// the gate to be free again after them.
+func (f *fakeHost) waitForPresses(t *testing.T, want int) []string {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if len(f.pressed()) >= want && s.powerMu.TryLock() {
-			s.powerMu.Unlock()
+		if len(f.pressed()) >= want {
+			_ = f.gate.Press(func() error { return nil })
 			return f.pressed()
 		}
 		time.Sleep(5 * time.Millisecond)
@@ -134,13 +139,16 @@ type testEnv struct {
 	// refuse stands in for an allowed networks setting that excludes the
 	// test client.
 	refuse atomic.Bool
+
+	// audited are the audit records. auditMu guards it.
+	auditMu sync.Mutex
+	audited []string
 }
 
-func init() {
-	// A Chassis Control keeps its lock this long after its presses; the
-	// tests have no host to wait for.
-	pressSettle = 0
-	cyclePause = 0
+func (env *testEnv) auditRecords() []string {
+	env.auditMu.Lock()
+	defer env.auditMu.Unlock()
+	return append([]string(nil), env.audited...)
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -181,17 +189,27 @@ func newTestEnv(t *testing.T) *testEnv {
 	var guid [16]byte
 	copy(guid[:], testGUIDValue)
 	env.service = New(Deps{
-		PressButton:       env.host.pressButton,
-		PowerLED:          env.host.powerLED,
-		PowerLEDConnected: env.host.ledConnected,
-		Accounts:          env.accounts,
-		Keyring:           env.keyring,
-		Limiter:           env.limiter,
-		ClientAllowed:     func(net.Addr) bool { return !env.refuse.Load() },
-		FirmwareVersion:   func() string { return "2.4.1 (image v1.4.0)" },
-		GUID:              guid,
-		Addr:              "127.0.0.1:0",
-		Enabled:           func() bool { return env.enabled },
+		Power: hostpower.New(hostpower.Deps{
+			PressButton:       env.host.pressButton,
+			PowerLED:          env.host.powerLED,
+			PowerLEDConnected: env.host.ledConnected,
+			Sleep:             func(time.Duration) {},
+			Gate:              &env.host.gate,
+			Settle:            time.Nanosecond,
+		}),
+		Accounts:      env.accounts,
+		Keyring:       env.keyring,
+		Limiter:       env.limiter,
+		ClientAllowed: func(net.Addr) bool { return !env.refuse.Load() },
+		Audit: func(e audit.Event) {
+			env.auditMu.Lock()
+			defer env.auditMu.Unlock()
+			env.audited = append(env.audited, strings.TrimSpace(strings.Join([]string{e.Actor, e.Via, e.IP, e.Category, e.Action, e.Outcome, e.Detail}, " ")))
+		},
+		FirmwareVersion: func() string { return "2.4.1 (image v1.4.0)" },
+		GUID:            guid,
+		Addr:            "127.0.0.1:0",
+		Enabled:         func() bool { return env.enabled },
 		SetEnabled: func(v bool) error {
 			env.enabled = v
 			return nil

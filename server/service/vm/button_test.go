@@ -18,6 +18,7 @@ import (
 	logtest "github.com/sirupsen/logrus/hooks/test"
 
 	"NanoKVM-Server/config"
+	"NanoKVM-Server/service/hostpower"
 )
 
 // useButtons points the power, reset and LED lines at files in a temporary
@@ -158,7 +159,7 @@ func TestPowerLEDFailsWithoutTheLine(t *testing.T) {
 	}
 }
 
-// The UI's press goes through the same lock as Redfish's: while the lock is
+// The UI's press goes through the same gate as Redfish's: while the gate is
 // held, SetGpio waits.
 func TestSetGpioWaitsForTheButtonLock(t *testing.T) {
 	power, _, _ := useButtons(t, "")
@@ -171,7 +172,17 @@ func TestSetGpioWaitsForTheButtonLock(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/api/vm/gpio", bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 
-	buttonMu.Lock()
+	held := make(chan struct{})
+	release := make(chan struct{})
+	go func() {
+		_ = hostpower.Host.Press(func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+
 	done := make(chan *httptest.ResponseRecorder)
 	go func() {
 		w := httptest.NewRecorder()
@@ -181,12 +192,12 @@ func TestSetGpioWaitsForTheButtonLock(t *testing.T) {
 
 	select {
 	case <-done:
-		buttonMu.Unlock()
+		close(release)
 		t.Fatal("SetGpio pressed while another press held the lock")
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	buttonMu.Unlock()
+	close(release)
 	w := <-done
 	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte(`"code":0`)) {
 		t.Fatalf("SetGpio answered %d %s", w.Code, w.Body.String())

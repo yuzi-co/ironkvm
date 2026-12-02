@@ -3,6 +3,9 @@ package hostpower
 import (
 	"errors"
 	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -13,6 +16,7 @@ type fake struct {
 	ledErr    error
 	presses   []string
 	sleeps    []time.Duration
+	gate      Gate
 }
 
 func (f *fake) power() *Power {
@@ -24,6 +28,7 @@ func (f *fake) power() *Power {
 		PowerLEDConnected: func() bool { return f.connected },
 		PowerLED:          func() (bool, error) { return f.on, f.ledErr },
 		Sleep:             func(d time.Duration) { f.sleeps = append(f.sleeps, d) },
+		Gate:              &f.gate,
 	})
 }
 
@@ -115,5 +120,119 @@ func TestCycleHoldsPausesAndPresses(t *testing.T) {
 	}
 	if len(f.sleeps) != 1 || f.sleeps[0] != 5*time.Second {
 		t.Fatalf("%v", f.sleeps)
+	}
+}
+
+// Two services that force the host off at once must press once between them:
+// the second would otherwise see the host still on and switch it back on.
+func TestTwoServicesForcingOffPressOnce(t *testing.T) {
+	var (
+		gate    Gate
+		on      atomic.Bool
+		presses atomic.Int32
+	)
+	on.Store(true)
+	service := func() *Power {
+		return New(Deps{
+			PressButton: func(string, time.Duration) error {
+				time.Sleep(20 * time.Millisecond)
+				on.Store(!on.Load())
+				presses.Add(1)
+				return nil
+			},
+			PowerLEDConnected: func() bool { return true },
+			PowerLED:          func() (bool, error) { return on.Load(), nil },
+			Gate:              &gate,
+			Settle:            time.Millisecond,
+		})
+	}
+
+	var wg sync.WaitGroup
+	for _, p := range []*Power{service(), service()} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := p.ForceOff(); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if presses.Load() != 1 || on.Load() {
+		t.Fatalf("%d presses, host on %t", presses.Load(), on.Load())
+	}
+}
+
+// A raw press waits for a whole power cycle, pause included, so it cannot
+// switch the host on in the middle of one.
+func TestARawPressWaitsForACycle(t *testing.T) {
+	var gate Gate
+	var order []string
+	raw := make(chan struct{})
+	p := New(Deps{
+		PressButton: func(string, time.Duration) error {
+			order = append(order, "cycle")
+			return nil
+		},
+		Gate: &gate,
+		Sleep: func(time.Duration) {
+			go func() {
+				defer close(raw)
+				_ = gate.Press(func() error {
+					order = append(order, "raw")
+					return nil
+				})
+			}()
+			time.Sleep(50 * time.Millisecond)
+		},
+	})
+	if err := p.Cycle(time.Second); err != nil {
+		t.Fatal(err)
+	}
+	<-raw
+	if got := strings.Join(order, " "); got != "cycle cycle raw" {
+		t.Fatalf("order: %s", got)
+	}
+}
+
+func TestAnOperationWaitsForTheLEDAfterAnyPress(t *testing.T) {
+	f := &fake{connected: true, on: true}
+	p := f.power()
+	if err := f.gate.Press(func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := p.TryStart(OpForceOff); !errors.Is(err, ErrBusy) {
+		t.Fatalf("TryStart: %v", err)
+	}
+	if _, err := p.ForceOff(); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.sleeps) != 1 || f.sleeps[0] <= Settle/2 || f.sleeps[0] > Settle {
+		t.Fatalf("slept %v", f.sleeps)
+	}
+}
+
+func TestTryStartHoldsTheGateUntilItRan(t *testing.T) {
+	f := &fake{connected: true, on: true}
+	p := f.power()
+	run, err := p.TryStart(OpForceOff)
+	if err != nil || run == nil {
+		t.Fatal(err)
+	}
+	if _, err := p.TryStart(OpReset); !errors.Is(err, ErrBusy) {
+		t.Fatalf("while planned: %v", err)
+	}
+	if err := run(); err != nil || len(f.presses) != 1 {
+		t.Fatalf("%v %v", err, f.presses)
+	}
+
+	// Nothing to press leaves the gate free.
+	f = &fake{connected: true}
+	p = f.power()
+	for range 2 {
+		if run, err := p.TryStart(OpForceOff); run != nil || err != nil {
+			t.Fatalf("off: %v", err)
+		}
 	}
 }

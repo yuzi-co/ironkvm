@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"NanoKVM-Server/service/agent"
 	"NanoKVM-Server/service/controlmode"
 	"NanoKVM-Server/service/hid"
 	"NanoKVM-Server/service/inputcontrol"
@@ -79,7 +80,7 @@ func (o *hidOutput) report(ctx context.Context, kind stepKind, report []byte) er
 		manual = inputcontrol.ManualAbsoluteMouse
 	}
 
-	reservation, err := o.session.Reserve(ctx, manual, held, nil)
+	reservation, err := o.session.Reserve(ctx, manual, held, agent.AllowsManualInput)
 	if err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			return cause

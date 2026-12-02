@@ -6,8 +6,6 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	log "github.com/sirupsen/logrus"
 
@@ -126,11 +124,9 @@ func (s *Service) updateBootMenu(ctx context.Context, next bootMenu, progress fu
 		return err
 	}
 
-	err = s.downloadRemoteImage(ctx, next.URL, sum, netboot.BootMenuISOName, func(percentage string) {
-		s.setDownloadProgress(done, percentage)
-		if p, err := strconv.ParseFloat(strings.TrimSuffix(percentage, "%"), 64); err == nil {
-			progress(int(p))
-		}
+	err = s.downloadRemoteImage(ctx, next.URL, sum, netboot.BootMenuISOName, func(loaded, total int64) {
+		s.setDownloadProgress(done, loaded, total)
+		progress(int(loaded * 100 / total))
 	}, func(tmp, dest string) error {
 		if err := storage.ReplaceImage(tmp, dest); err != nil {
 			return err

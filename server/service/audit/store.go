@@ -86,7 +86,7 @@ type Event struct {
 	// Actor is the account, or the name of the agent or protocol that acted.
 	Actor string `json:"actor,omitempty"`
 	// Via is how the actor got in: session, apikey, open (authentication is
-	// off), mcp, agent, ipmi, redfish, vnc, watchdog or macro.
+	// off), mcp, agent, ipmi, redfish, vnc, nut, watchdog or macro.
 	Via string `json:"via,omitempty"`
 	// Key is the name of the API key, when one was used.
 	Key string `json:"key,omitempty"`

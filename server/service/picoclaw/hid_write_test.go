@@ -209,3 +209,25 @@ func TestActionsSchemaOffersTheLayout(t *testing.T) {
 	}
 	t.Fatal("no kvm_actions tool")
 }
+
+// The jiggler must not move the pointer between the agent's actions, so the
+// agent's input counts as input. A write that failed did not reach the host.
+func TestTheAgentsInputHoldsOffTheJiggler(t *testing.T) {
+	var inputs int
+	original := noteInput
+	noteInput = func() { inputs++ }
+	t.Cleanup(func() { noteInput = original })
+
+	service, _, hid := newMCPActionTestService(t)
+	actionResultOf(t, callKVMActions(t, service, `{"actions":[{"action":"click","x":0.25,"y":0.5},{"action":"type","text":"a"}]}`))
+	if want := len(hid.mouse) + len(hid.keys); inputs != want || inputs == 0 {
+		t.Fatalf("%d inputs noted for %d reports", inputs, want)
+	}
+
+	inputs = 0
+	hid.mouseErr = errHIDTimeout
+	errorTextOf(t, callKVMActions(t, service, `{"actions":[{"action":"move","x":0.5,"y":0.5}]}`))
+	if inputs != 0 {
+		t.Fatalf("%d inputs noted for a failed write", inputs)
+	}
+}

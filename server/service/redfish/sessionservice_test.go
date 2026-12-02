@@ -20,7 +20,7 @@ func (h *harness) login(username, password string) (int, string, string) {
 func TestLoginReturnsATokenAndTheSessionsLocation(t *testing.T) {
 	h := newHarness(t)
 
-	w := h.do(http.MethodPost, sessionsURL, `{"UserName":"admin","Password":"admin"}`)
+	w := h.do(http.MethodPost, sessionsURL, `{"UserName":"admin","Password":"`+adminPassword+`"}`)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
@@ -63,7 +63,7 @@ func TestLoginFromALockedOutAddressIsRefused(t *testing.T) {
 	h := newHarness(t)
 	h.limiter.lock(clientIP, "admin")
 
-	if code, token, _ := h.login("admin", "admin"); code != http.StatusUnauthorized || token != "" {
+	if code, token, _ := h.login("admin", adminPassword); code != http.StatusUnauthorized || token != "" {
 		t.Fatalf("got %d with token %q", code, token)
 	}
 }
@@ -77,7 +77,7 @@ func TestLoginNeedsBothProperties(t *testing.T) {
 	w = h.do(http.MethodPost, sessionsURL, `{"UserName":"admin",`)
 	expectError(t, w, http.StatusBadRequest, "MalformedJSON")
 
-	w = h.do(http.MethodPost, sessionsURL, `{"UserName":"admin","Password":"admin"}`, "Content-Type", "text/plain")
+	w = h.do(http.MethodPost, sessionsURL, `{"UserName":"admin","Password":"`+adminPassword+`"}`, "Content-Type", "text/plain")
 	if w.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("text/plain body: %d", w.Code)
 	}
@@ -107,7 +107,7 @@ func TestLogoutEndsTheSession(t *testing.T) {
 
 func TestOnlyAnAdminEndsSomeoneElsesSession(t *testing.T) {
 	h := newHarness(t)
-	_, _, adminSession := h.login("admin", "admin")
+	_, _, adminSession := h.login("admin", adminPassword)
 	_, _, aliceSession := h.login("alice", "valid-password")
 
 	// Another account's session is not there, as far as a user can see.
@@ -121,7 +121,7 @@ func TestOnlyAnAdminEndsSomeoneElsesSession(t *testing.T) {
 
 func TestSessionCollectionListsTheLiveSessions(t *testing.T) {
 	h := newHarness(t)
-	h.login("admin", "admin")
+	h.login("admin", adminPassword)
 	h.user()
 
 	w := h.do(http.MethodGet, sessionsURL, "", h.admin()...)
@@ -137,7 +137,7 @@ func TestSessionCollectionListsTheLiveSessions(t *testing.T) {
 // even as a 403 that would say they exist.
 func TestAUserSeesOnlyTheirOwnSessions(t *testing.T) {
 	h := newHarness(t)
-	_, _, adminSession := h.login("admin", "admin")
+	_, _, adminSession := h.login("admin", adminPassword)
 	_, token, aliceSession := h.login("alice", "valid-password")
 	alice := []string{"X-Auth-Token", token}
 

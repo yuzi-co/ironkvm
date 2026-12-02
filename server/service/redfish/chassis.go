@@ -17,7 +17,7 @@ func (s *Service) chassis(c *gin.Context) {
 	body["Id"] = "1"
 	body["Name"] = "Managed host chassis"
 	body["ChassisType"] = "Other"
-	body["PowerState"] = powerState(s.powerLED())
+	body["PowerState"] = s.powerState()
 	body["Links"] = object{
 		"ComputerSystems": links(systemPath),
 		"ManagedBy":       links(managerPath),

@@ -11,7 +11,9 @@ import (
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 
+	"NanoKVM-Server/authn"
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/storage"
 	"NanoKVM-Server/utils"
 )
@@ -205,7 +207,13 @@ func (s *Service) insertMedia(c *gin.Context) {
 		return
 	}
 
-	if err := s.deps.InsertDrive(def.drive, file, writeProtected); err != nil {
+	err = s.deps.InsertDrive(def.drive, file, writeProtected)
+	detail := "ro"
+	if !writeProtected {
+		detail = "rw"
+	}
+	s.auditMedia(c, "insert", def.drive, file+" "+detail, err)
+	if err != nil {
 		writeDriveError(c, insertAction, image, err)
 		return
 	}
@@ -228,12 +236,34 @@ func (s *Service) ejectMedia(c *gin.Context) {
 		return
 	}
 
-	if err := s.deps.EjectDrive(def.drive); err != nil {
+	err := s.deps.EjectDrive(def.drive)
+	s.auditMedia(c, "eject", def.drive, "", err)
+	if err != nil {
 		writeDriveError(c, ejectAction, "", err)
 		return
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+// auditMedia records a media change, under the action the web UI's own drive
+// routes have.
+func (s *Service) auditMedia(c *gin.Context, action, drive, detail string, err error) {
+	e := audit.Event{
+		Actor:    currentPrincipal(c).username,
+		Via:      "redfish",
+		Role:     string(authn.RoleAdmin), // both actions are adminOnly
+		IP:       audit.ClientIP(c),
+		Category: audit.CategoryMedia,
+		Action:   action,
+		Target:   drive,
+		Outcome:  audit.OutcomeOK,
+		Detail:   detail,
+	}
+	if err != nil {
+		e.Outcome, e.Detail = audit.OutcomeFail, err.Error()
+	}
+	s.deps.Audit(e)
 }
 
 // writeDriveError maps the storage layer's errors to Redfish messages.

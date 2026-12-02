@@ -56,7 +56,7 @@ func TestWhenOffEveryRedfishPathIsNotFound(t *testing.T) {
 		{http.MethodGet, "/redfish/v1/Systems/1", ""},
 		{http.MethodPut, "/redfish/v1/Systems/1", "{}"},
 		{http.MethodGet, "/redfish/v1/NoSuchThing", ""},
-		{http.MethodPost, sessionsPath, `{"UserName":"admin","Password":"admin"}`},
+		{http.MethodPost, sessionsPath, `{"UserName":"admin","Password":"` + adminPassword + `"}`},
 		{http.MethodPost, resetPath, `{"ResetType":"ForceRestart"}`},
 	} {
 		w := h.do(r.method, r.path, r.body, token...)
@@ -228,7 +228,7 @@ func TestALoginThatRacesTheSwitchLeavesNoSession(t *testing.T) {
 	h := newHarness(t)
 	h.counted.during = func() { h.enabled = false }
 
-	w := h.do(http.MethodPost, sessionsPath, `{"UserName":"admin","Password":"admin"}`)
+	w := h.do(http.MethodPost, sessionsPath, `{"UserName":"admin","Password":"`+adminPassword+`"}`)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("login answered %d %s", w.Code, w.Body.String())
 	}

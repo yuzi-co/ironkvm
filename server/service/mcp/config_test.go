@@ -96,7 +96,7 @@ func TestAPIKeyMiddleware(t *testing.T) {
 	if got := request("Bearer secret").Code; got != http.StatusForbidden {
 		t.Fatalf("disabled status = %d", got)
 	}
-	if err := control.SwitchToMCP(nil); err != nil {
+	if err := control.Switch(controlmode.ModeMCP, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, header := range []string{"", "secret", "Basic secret", "Bearer wrong"} {

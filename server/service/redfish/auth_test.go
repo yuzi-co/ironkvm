@@ -3,6 +3,8 @@ package redfish
 import (
 	"fmt"
 	"net/http"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,7 +43,7 @@ func TestBasicCredentialsActAsTheAccount(t *testing.T) {
 	h := withProbe(newHarness(t))
 
 	for _, tc := range []struct{ username, password, want string }{
-		{"admin", "admin", "admin admin=true"},
+		{"admin", adminPassword, "admin admin=true"},
 		{"alice", "valid-password", "alice admin=false"},
 	} {
 		w := h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", basic(tc.username, tc.password))
@@ -68,7 +70,7 @@ func TestALockedOutAddressIsRefusedEvenWithTheRightPassword(t *testing.T) {
 	h := withProbe(newHarness(t))
 	h.limiter.lock(clientIP, "admin")
 
-	w := h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", basic("admin", "admin"))
+	w := h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", basic("admin", adminPassword))
 	expectError(t, w, http.StatusUnauthorized, "NoValidSession")
 }
 
@@ -153,12 +155,12 @@ func TestACrossOriginRequestIsRefused(t *testing.T) {
 	h := withProbe(newHarness(t))
 
 	w := h.do(http.MethodPost, "/redfish/v1/Probe", "",
-		"Authorization", basic("admin", "admin"), "Origin", "https://evil.example")
+		"Authorization", basic("admin", adminPassword), "Origin", "https://evil.example")
 	expectError(t, w, http.StatusForbidden, "InsufficientPrivilege")
 
 	// httptest requests are addressed to example.com.
 	w = h.do(http.MethodPost, "/redfish/v1/Probe", "",
-		"Authorization", basic("admin", "admin"), "Origin", "http://example.com")
+		"Authorization", basic("admin", adminPassword), "Origin", "http://example.com")
 	if w.Code != http.StatusOK {
 		t.Fatalf("same-origin request: %d %s", w.Code, w.Body.String())
 	}
@@ -247,7 +249,7 @@ func TestASuccessAfterALockoutDuringTheCheckIsRefused(t *testing.T) {
 	h := withProbe(newHarness(t))
 	h.counted.during = func() { h.limiter.lock(clientIP, "admin") }
 
-	w := h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", basic("admin", "admin"))
+	w := h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", basic("admin", adminPassword))
 	expectError(t, w, http.StatusUnauthorized, "NoValidSession")
 	if len(h.limiter.succeeded) != 0 {
 		t.Fatalf("successes recorded: %v", h.limiter.succeeded)
@@ -369,4 +371,38 @@ func TestAUserWithoutThePowerGrantIsRefusedEverywhere(t *testing.T) {
 	}
 	w = h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", creds)
 	expectError(t, w, http.StatusUnauthorized, "NoValidSession")
+}
+
+// One record when the credentials enter the cache, not one per request.
+func TestBasicLoginsAreAuditedOnce(t *testing.T) {
+	h := withProbe(newHarness(t))
+
+	for range 3 {
+		h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", basic("admin", adminPassword))
+	}
+	h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", basic("admin", "wrong"))
+
+	want := []string{
+		"admin redfish " + clientIP + " auth login  ok",
+		"admin redfish " + clientIP + " auth login  fail wrong username or password",
+	}
+	if strings.Join(h.audited, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("audited %q, want %q", h.audited, want)
+	}
+}
+
+// An account that still has the password it came with changes it in the web
+// UI first, as with VNC.
+func TestAnAccountThatMustChangeItsPasswordIsRefused(t *testing.T) {
+	h := withProbe(newHarness(t))
+	h.counted.Store = authn.NewStore(filepath.Join(t.TempDir(), "pwd"))
+
+	w := h.do(http.MethodGet, "/redfish/v1/Probe", "", "Authorization", basic("admin", "admin"))
+	expectError(t, w, http.StatusForbidden, "InsufficientPrivilege")
+	if code, token, _ := h.login("admin", "admin"); code != http.StatusForbidden || token != "" {
+		t.Fatalf("a session was opened: %d", code)
+	}
+	if len(h.audited) == 0 || !strings.Contains(h.audited[0], "denied") {
+		t.Fatalf("audited %q", h.audited)
+	}
 }

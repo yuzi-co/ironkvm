@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestPlanControl(t *testing.T) {
+func TestChassisControlTable(t *testing.T) {
 	const (
 		power5s  = "power 5s"
 		power800 = "power 800ms"
@@ -37,11 +37,14 @@ func TestPlanControl(t *testing.T) {
 		{"soft off, unknown", controlSoftOff, nil, nil, ccNotInPresentState},
 		{"reserved", 0x06, on(), nil, ccInvalidDataField},
 	}
+	env := newTestEnv(t)
 	for _, tc := range cases {
-		presses, cc := planControl(tc.action, tc.led)
+		env.host.setLED(tc.led)
+		before := len(env.host.pressed())
+		cc, _ := env.service.chassisControl(&session{username: adminName}, []byte{tc.action})
 		var got []string
-		for _, p := range presses {
-			got = append(got, p.button+" "+p.hold.String())
+		if presses := env.host.waitForPresses(t, before+len(tc.want)); len(presses) > before {
+			got = presses[before:]
 		}
 		if cc != tc.cc || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %v cc %#x, want %v cc %#x", tc.name, got, cc, tc.want, tc.cc)
@@ -64,14 +67,14 @@ func TestChassisControlPressesThroughPressButton(t *testing.T) {
 
 	env.host.setLED(off())
 	c.mustCommand(netFnChassis, cmdChassisControl, []byte{controlPowerUp}, ccOK)
-	if got := env.host.waitForPresses(t, env.service, 1); !reflect.DeepEqual(got, []string{"power 800ms"}) {
+	if got := env.host.waitForPresses(t, 1); !reflect.DeepEqual(got, []string{"power 800ms"}) {
 		t.Fatalf("power up pressed %v", got)
 	}
 
 	env.host.setLED(on())
 	c.mustCommand(netFnChassis, cmdChassisControl, []byte{controlPowerCycle}, ccOK)
 	want := []string{"power 800ms", "power 5s", "power 800ms"}
-	if got := env.host.waitForPresses(t, env.service, 3); !reflect.DeepEqual(got, want) {
+	if got := env.host.waitForPresses(t, 3); !reflect.DeepEqual(got, want) {
 		t.Fatalf("power cycle pressed %v", got)
 	}
 
@@ -95,7 +98,7 @@ func TestWithoutThePowerLEDOnlyResetIsOffered(t *testing.T) {
 	}
 
 	c.mustCommand(netFnChassis, cmdChassisControl, []byte{controlHardReset}, ccOK)
-	if got := env.host.waitForPresses(t, env.service, 1); !reflect.DeepEqual(got, []string{"reset 800ms"}) {
+	if got := env.host.waitForPresses(t, 1); !reflect.DeepEqual(got, []string{"reset 800ms"}) {
 		t.Fatalf("hard reset pressed %v", got)
 	}
 }
@@ -110,7 +113,7 @@ func TestAnUnreadableLEDFailsStatusAndPowerButNotReset(t *testing.T) {
 	c.mustCommand(netFnChassis, cmdGetChassisStatus, nil, ccUnspecified)
 	c.mustCommand(netFnChassis, cmdChassisControl, []byte{controlPowerUp}, ccUnspecified)
 	c.mustCommand(netFnChassis, cmdChassisControl, []byte{controlHardReset}, ccOK)
-	if got := env.host.waitForPresses(t, env.service, 1); !reflect.DeepEqual(got, []string{"reset 800ms"}) {
+	if got := env.host.waitForPresses(t, 1); !reflect.DeepEqual(got, []string{"reset 800ms"}) {
 		t.Fatalf("pressed %v", got)
 	}
 }
@@ -119,9 +122,10 @@ func TestAControlWhilePressesRunIsBusy(t *testing.T) {
 	env := newTestEnv(t)
 	c := adminSession(t, env)
 
-	env.service.powerMu.Lock()
-	c.mustCommand(netFnChassis, cmdChassisControl, []byte{controlHardReset}, ccNodeBusy)
-	env.service.powerMu.Unlock()
+	_ = env.host.gate.Press(func() error {
+		c.mustCommand(netFnChassis, cmdChassisControl, []byte{controlHardReset}, ccNodeBusy)
+		return nil
+	})
 	if got := env.host.pressed(); len(got) != 0 {
 		t.Fatalf("pressed %v while busy", got)
 	}

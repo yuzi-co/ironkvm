@@ -11,16 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"NanoKVM-Server/config"
-	"NanoKVM-Server/service/redfish"
-	"NanoKVM-Server/service/vm"
 )
-
-func TestRedfishButtonNamesAreTheOnesVMPresses(t *testing.T) {
-	if redfish.ButtonPower != vm.ButtonPower || redfish.ButtonReset != vm.ButtonReset {
-		t.Fatalf("redfish presses %q and %q, vm knows %q and %q",
-			redfish.ButtonPower, redfish.ButtonReset, vm.ButtonPower, vm.ButtonReset)
-	}
-}
 
 // newRedfishEngine is the server's engine as far as Redfish is concerned: the
 // static handler in front, then the Redfish routes.
