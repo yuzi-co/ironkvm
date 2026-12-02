@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"NanoKVM-Server/authn"
 	"NanoKVM-Server/service/controlmode"
 
 	"github.com/gin-gonic/gin"
@@ -33,7 +34,7 @@ func TestConfigLifecycle(t *testing.T) {
 	}
 
 	cfg, err = updateConfig(func(cfg Config) (Config, error) {
-		cfg, err = ensureAPIKey(cfg)
+		cfg, err = ensureAPIKey("")(cfg)
 		return cfg, err
 	})
 	if err != nil || !strings.HasPrefix(cfg.APIKey, apiKeyPrefix) {
@@ -49,11 +50,11 @@ func TestConfigLifecycle(t *testing.T) {
 		t.Fatalf("config permissions = %o, want 600", info.Mode().Perm())
 	}
 
-	cfg, err = updateConfig(ensureAPIKey)
+	cfg, err = updateConfig(ensureAPIKey(""))
 	if err != nil || cfg.APIKey != firstKey {
 		t.Fatalf("ensure existing key changed it: cfg=%+v err=%v", cfg, err)
 	}
-	cfg, err = updateConfig(regenerateAPIKey)
+	cfg, err = updateConfig(regenerateAPIKey(""))
 	if err != nil || cfg.APIKey == firstKey {
 		t.Fatalf("regenerate did not replace key: cfg=%+v err=%v", cfg, err)
 	}
@@ -258,5 +259,54 @@ func TestSetConfigEnableReleaseFailureFailsClosed(t *testing.T) {
 	cfg, err := loadConfig()
 	if err != nil || cfg.APIKey == "" {
 		t.Fatalf("API key should be persisted before switching: cfg=%+v err=%v", cfg, err)
+	}
+}
+
+// A key stops working when the account that made it may no longer use MCP, and
+// the next account to turn MCP on gets a new one.
+func TestAKeyFollowsItsOwnersGrant(t *testing.T) {
+	useTestConfig(t)
+	store := authn.NewStore(filepath.Join(t.TempDir(), "pwd"))
+	original := authn.DefaultStore
+	authn.DefaultStore = store
+	t.Cleanup(func() { authn.DefaultStore = original })
+	if _, _, err := store.Authenticate("admin", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateWithGrants("alice", "valid-password", authn.RoleUser, []authn.Grant{authn.GrantMCP}); err != nil {
+		t.Fatal(err)
+	}
+	control := controlmode.NewManager(filepath.Join(t.TempDir(), "mode"), controlmode.ModeOff)
+	if err := control.SwitchToMCP(nil); err != nil {
+		t.Fatal(err)
+	}
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.GET("/api/mcp", APIKeyMiddleware(control), func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	status := func(key string) int {
+		recorder := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/mcp", nil)
+		req.Header.Set("Authorization", "Bearer "+key)
+		router.ServeHTTP(recorder, req)
+		return recorder.Code
+	}
+
+	cfg, err := updateConfig(regenerateAPIKey("alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := status(cfg.APIKey); got != http.StatusNoContent {
+		t.Fatalf("status with the grant = %d", got)
+	}
+	grants := []authn.Grant{authn.GrantPower}
+	if _, err := store.Update("admin", "alice", authn.UserPatch{Grants: &grants}); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(cfg.APIKey); got != http.StatusUnauthorized {
+		t.Fatalf("status without the grant = %d", got)
+	}
+	next, err := updateConfig(ensureAPIKey("admin"))
+	if err != nil || next.APIKey == cfg.APIKey || status(next.APIKey) != http.StatusNoContent {
+		t.Fatalf("the next key: %+v, %v", next, err)
 	}
 }

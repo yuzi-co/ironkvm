@@ -26,6 +26,19 @@ var (
 
 type Config struct {
 	APIKey string `json:"apiKey"`
+	// Owner is the account that made the key, and the key is good only while
+	// that account may use MCP. Empty for a key made before it was recorded,
+	// or while authentication was off.
+	Owner string `json:"owner,omitempty"`
+}
+
+// ownerMayUse reports whether the account that made the key may still use MCP.
+func (c Config) ownerMayUse() bool {
+	if c.Owner == "" {
+		return true
+	}
+	user, err := authn.DefaultStore.Get(c.Owner)
+	return err == nil && user.Enabled && user.Can(authn.GrantMCP)
 }
 
 // cached is the config, which every MCP request asks for.
@@ -81,26 +94,26 @@ func saveConfigToPath(path string, cfg Config) error {
 	return nil
 }
 
-func ensureAPIKey(cfg Config) (Config, error) {
-	if cfg.APIKey != "" {
-		return cfg, nil
+// ensureAPIKey makes a key for owner when there is none, or when the one there
+// is belongs to an account that may no longer use MCP.
+func ensureAPIKey(owner string) func(Config) (Config, error) {
+	return func(cfg Config) (Config, error) {
+		if cfg.APIKey != "" && cfg.ownerMayUse() {
+			return cfg, nil
+		}
+		return regenerateAPIKey(owner)(cfg)
 	}
-
-	key, err := generateAPIKey()
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.APIKey = key
-	return cfg, nil
 }
 
-func regenerateAPIKey(cfg Config) (Config, error) {
-	key, err := generateAPIKey()
-	if err != nil {
-		return Config{}, err
+func regenerateAPIKey(owner string) func(Config) (Config, error) {
+	return func(cfg Config) (Config, error) {
+		key, err := generateAPIKey()
+		if err != nil {
+			return Config{}, err
+		}
+		cfg.APIKey, cfg.Owner = key, owner
+		return cfg, nil
 	}
-	cfg.APIKey = key
-	return cfg, nil
 }
 
 func generateAPIKey() (string, error) {

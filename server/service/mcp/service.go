@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/service/audit"
 	"NanoKVM-Server/service/controlmode"
 	"NanoKVM-Server/service/hid"
 	"NanoKVM-Server/service/inputcontrol"
@@ -102,7 +103,7 @@ func (s *Service) SetConfig(c *gin.Context) {
 		return errors.Join(errs...)
 	}
 	if *req.Enabled {
-		cfg, err = updateConfig(ensureAPIKey)
+		cfg, err = updateConfig(ensureAPIKey(keyOwner(c)))
 		if err == nil {
 			err = s.control.SwitchWithCleanup(
 				controlmode.ModeMCP,
@@ -143,7 +144,7 @@ func (s *Service) RegenerateAPIKey(c *gin.Context) {
 	var rsp proto.Response
 	c.Header("Cache-Control", "no-store")
 
-	cfg, err := updateConfig(regenerateAPIKey)
+	cfg, err := updateConfig(regenerateAPIKey(keyOwner(c)))
 	if err != nil {
 		log.Errorf("failed to regenerate MCP API key: %v", err)
 		rsp.ErrRsp(c, -1, "operation failed")
@@ -157,6 +158,15 @@ func (s *Service) RegenerateAPIKey(c *gin.Context) {
 	}
 
 	rsp.OkRspWithData(c, mcpConfigResponse(cfg, status))
+}
+
+// keyOwner is the account a request makes a key for, empty when authentication
+// is off.
+func keyOwner(c *gin.Context) string {
+	if id, ok := audit.IdentityOf(c); ok && id.Via != "open" {
+		return id.Actor
+	}
+	return ""
 }
 
 func mcpConfigResponse(cfg Config, status controlmode.Status) *proto.GetMCPConfigRsp {
