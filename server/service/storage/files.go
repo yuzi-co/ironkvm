@@ -40,6 +40,7 @@ const (
 	codeNotBrowsable    = -13
 	codeNoSpace         = -14
 	codeReadOnly        = -15
+	codeAlreadyExists   = -16
 )
 
 const (
@@ -66,7 +67,9 @@ var (
 // that refuse a loaded image refuse one the file browser has open too.
 type imageOpenError struct{}
 
-func (imageOpenError) Error() string        { return "the image is open in the file browser" }
+func (imageOpenError) Error() string {
+	return "the image is open in the file browser or being downloaded"
+}
 func (imageOpenError) Is(target error) bool { return target == errImageLoaded }
 
 var errImageOpen error = imageOpenError{}
@@ -74,8 +77,11 @@ var errImageOpen error = imageOpenError{}
 // mountImage opens an image's filesystem. Tests replace it with a directory.
 var mountImage = diskfs.Mount
 
-// openHere reports whether the file browser has an image open, and whether
-// for writing. Tests replace it.
+// pinImage marks an image as being read as a file. Tests replace it.
+var pinImage = diskfs.Pin
+
+// openHere reports whether an image is open here, and whether for writing.
+// Tests replace it.
 var openHere = diskfs.State
 
 // browserAllows checks an insert against what the file browser has open: an
@@ -168,6 +174,43 @@ func openImage(file string, writable bool) (diskfs.Image, string, error) {
 	return image, drive, nil
 }
 
+// openImageFile opens the image itself for reading, under the same rule as
+// openImage: not while the host can write it. The returned release ends the
+// read, and until then the drives and the file browser may not write it.
+func openImageFile(file string) (*os.File, func(), error) {
+	resolved, err := resolveImage(file)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	driveMu.Lock()
+	defer driveMu.Unlock()
+
+	if !hidOnly() {
+		drive, hostWrites, err := servedBy(resolved)
+		if err != nil {
+			return nil, nil, err
+		}
+		if hostWrites {
+			return nil, nil, fmt.Errorf("%w in the %s drive and can write it: eject it, or insert it read-only, to download it", errImageServed, drive)
+		}
+	}
+
+	unpin, err := pinImage(resolved)
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := os.Open(resolved)
+	if err != nil {
+		unpin()
+		return nil, nil, err
+	}
+	return f, func() {
+		_ = f.Close()
+		unpin()
+	}, nil
+}
+
 func closeImage(image io.Closer) {
 	if err := image.Close(); err != nil {
 		log.Errorf("close image failed: %s", err)
@@ -256,6 +299,67 @@ func (s *Service) DownloadFile(c *gin.Context) {
 	c.Header("Content-Disposition", attachmentHeader(path.Base(entryPath)))
 	c.Header("Content-Type", "application/octet-stream")
 	http.ServeContent(c.Writer, c.Request, entry.Name, entry.ModTime, file)
+}
+
+// DownloadImage streams a whole image.
+func (s *Service) DownloadImage(c *gin.Context) {
+	file, release, err := openImageFile(c.Query("file"))
+	if err != nil {
+		respondFileError(c, err)
+		return
+	}
+	defer release()
+
+	info, err := file.Stat()
+	if err != nil {
+		respondFileError(c, err)
+		return
+	}
+	if !info.Mode().IsRegular() {
+		respondFileError(c, errInvalidImage)
+		return
+	}
+
+	c.Header("Content-Disposition", attachmentHeader(info.Name()))
+	c.Header("Content-Type", "application/octet-stream")
+	http.ServeContent(c.Writer, c.Request, info.Name(), info.ModTime(), file)
+}
+
+// MakeDir creates a directory inside an image.
+func (s *Service) MakeDir(c *gin.Context) {
+	var req proto.ImageFileReq
+	var rsp proto.Response
+
+	if err := proto.ParseFormRequest(c, &req); err != nil {
+		rsp.ErrRsp(c, codeInvalidArgument, "invalid arguments")
+		return
+	}
+
+	dir, err := utils.ValidateMediumPath(req.Path)
+	if err != nil {
+		respondFileError(c, err)
+		return
+	}
+	if dir == "/" {
+		rsp.ErrRsp(c, codeInvalidArgument, "a directory path is required")
+		return
+	}
+	audit.SetTarget(c, req.File+": "+dir)
+
+	image, _, err := openImage(req.File, true)
+	if err != nil {
+		respondFileError(c, err)
+		return
+	}
+	defer closeImage(image)
+
+	if err := image.Mkdir(dir); err != nil {
+		respondFileError(c, fmt.Errorf("create %s: %w", dir, err))
+		return
+	}
+
+	rsp.OkRsp(c)
+	log.Infof("created %s in %s", dir, req.File)
 }
 
 func (s *Service) UploadFile(c *gin.Context) {
@@ -527,10 +631,12 @@ func respondFileError(c *gin.Context, err error) {
 		rsp.ErrRsp(c, codeNoSpace, err.Error())
 	case errors.Is(err, diskfs.ErrReadOnly):
 		rsp.ErrRsp(c, codeReadOnly, err.Error())
+	case errors.Is(err, diskfs.ErrNotDirectory):
+		rsp.ErrRsp(c, codeOperationFailed, err.Error())
 	case errors.Is(err, fs.ErrNotExist):
 		rsp.ErrRsp(c, codeOperationFailed, "no such file or directory")
 	case errors.Is(err, fs.ErrExist):
-		rsp.ErrRsp(c, codeOperationFailed, "a file with that name already exists")
+		rsp.ErrRsp(c, codeAlreadyExists, "a file or directory with that name already exists")
 	default:
 		rsp.ErrRsp(c, codeOperationFailed, err.Error())
 	}

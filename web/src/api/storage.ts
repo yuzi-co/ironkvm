@@ -71,6 +71,7 @@ export const FILES_BUSY = -12;
 export const FILES_NOT_BROWSABLE = -13;
 export const FILES_NO_SPACE = -14;
 export const FILES_READ_ONLY = -15;
+export const FILES_EXIST = -16;
 
 export function listFiles(file: string, path: string) {
   return http.get('/api/storage/files', { file, path });
@@ -100,6 +101,16 @@ export function uploadFile(
       if (event.total) onProgress(Math.round((event.loaded / event.total) * 100));
     }
   });
+}
+
+// Create a directory in an image. Its parent must exist.
+export function makeDir(file: string, path: string) {
+  return http.post('/api/storage/files/mkdir', { file, path });
+}
+
+// The URL a whole image downloads from.
+export function imageDownloadUrl(file: string) {
+  return `${getBaseUrl('http')}/api/storage/image/download?${new URLSearchParams({ file })}`;
 }
 
 // Delete a file, or a directory with everything in it.

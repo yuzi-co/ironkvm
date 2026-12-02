@@ -12,6 +12,42 @@ export function parentPath(dir: string): string {
   return i <= 0 ? '/' : dir.slice(0, i);
 }
 
+// A file picked or dropped for upload, with its path below the directory it
+// goes into: "a.txt", or "folder/sub/a.txt" when a folder was picked.
+export type PickedFile<T> = { path: string; file: T };
+
+export type UploadPlan<T> = {
+  // The directories to create, each after its parent.
+  dirs: string[];
+  files: { dir: string; file: T }[];
+};
+
+// uploadPlan says what an upload into dir has to create. emptyDirs are dropped
+// directories that hold no file.
+export function uploadPlan<T>(
+  dir: string,
+  picked: PickedFile<T>[],
+  emptyDirs: string[] = []
+): UploadPlan<T> {
+  const dirs = new Set<string>();
+
+  function addDir(rel: string): string {
+    let path = dir;
+    for (const name of rel.split('/').filter(Boolean)) {
+      path = joinPath(path, name);
+      dirs.add(path);
+    }
+    return path;
+  }
+
+  for (const rel of emptyDirs) addDir(rel);
+  const files = picked.map(({ path, file }) => ({
+    dir: addDir(path.slice(0, path.lastIndexOf('/') + 1)),
+    file
+  }));
+  return { dirs: [...dirs], files };
+}
+
 export type Crumb = { name: string; path: string };
 
 // breadcrumbs splits a directory into the steps from the root to it. The root

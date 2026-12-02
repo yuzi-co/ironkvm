@@ -443,3 +443,72 @@ func TestAFailedSyncDoesNotFailTheChange(t *testing.T) {
 		t.Fatalf("the file is still there: %v", err)
 	}
 }
+
+func TestMkdirSyncsTheParentAndRefusesATakenName(t *testing.T) {
+	image, dir := openTestDir(t, true)
+	mustWrite(t, filepath.Join(dir, "file"), "x")
+	dirs := recordSyncs(t, nil)
+
+	if err := image.Mkdir("docs"); err != nil {
+		t.Fatal(err)
+	}
+	if err := image.Mkdir("/docs/sub"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(*dirs, ","); got != ".,docs" {
+		t.Fatalf("synced %q, want %q", got, ".,docs")
+	}
+
+	if err := image.Mkdir("docs"); !errors.Is(err, os.ErrExist) {
+		t.Errorf("an existing directory: %v", err)
+	}
+	if err := image.Mkdir("file"); !errors.Is(err, ErrNotDirectory) {
+		t.Errorf("a file's name: %v", err)
+	}
+	for _, rel := range []string{"/", "", "../x", "docs/../../x"} {
+		if err := image.Mkdir(rel); err == nil {
+			t.Errorf("mkdir %q succeeded", rel)
+		}
+	}
+
+	readOnly, _ := openTestDir(t, false)
+	if err := readOnly.Mkdir("docs"); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("a read-only image: %v", err)
+	}
+}
+
+func TestPinHoldsAnImageOpenForReading(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.img")
+	mustWrite(t, path, "x")
+
+	first, err := Pin(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Pin(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first()
+	first() // a second release of one pin must not release the other
+	if open, writable := State(path); !open || writable {
+		t.Fatalf("open %v, writable %v", open, writable)
+	}
+	second()
+	if open, _ := State(path); open {
+		t.Fatal("still open after the last release")
+	}
+
+	key := keyOf(path)
+	mountsMu.Lock()
+	mounts[key] = &mount{path: key, writable: true}
+	mountsMu.Unlock()
+	t.Cleanup(func() {
+		mountsMu.Lock()
+		delete(mounts, key)
+		mountsMu.Unlock()
+	})
+	if _, err := Pin(path); !errors.Is(err, ErrBusy) {
+		t.Fatalf("pinned an image open for writing: %v", err)
+	}
+}

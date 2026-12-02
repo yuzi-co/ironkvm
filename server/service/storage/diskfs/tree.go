@@ -221,6 +221,33 @@ func (t *tree) Write(rel string, r io.Reader) (int64, error) {
 	return written, nil
 }
 
+// Mkdir creates rel as a directory inside the image. A folder upload makes the
+// same directory more than once, so one that is already there is told apart
+// from a name a file has taken.
+func (t *tree) Mkdir(rel string) error {
+	if !t.writable {
+		return ErrReadOnly
+	}
+	name, err := cleanRel(rel)
+	if err != nil {
+		return err
+	}
+	if name == "." {
+		return fmt.Errorf("%w: a directory name is required", utils.ErrInvalidMediaPath)
+	}
+
+	if err := t.root.Mkdir(name, 0o755); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			if info, statErr := t.root.Lstat(name); statErr == nil && !info.IsDir() {
+				return fmt.Errorf("%s: %w", rel, ErrNotDirectory)
+			}
+		}
+		return err
+	}
+	t.syncDirOf(name)
+	return nil
+}
+
 // syncDir writes a directory of the tree to its medium. Tests replace it.
 var syncDir = func(root *os.Root, name string) error {
 	dir, err := root.Open(name)

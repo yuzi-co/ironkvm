@@ -107,7 +107,9 @@ func filesRouter() *gin.Engine {
 	r.GET("/files", s.ListFiles)
 	r.GET("/files/download", s.DownloadFile)
 	r.POST("/files/upload", s.UploadFile)
+	r.POST("/files/mkdir", s.MakeDir)
 	r.POST("/files/delete", s.DeleteFile)
+	r.GET("/image/download", s.DownloadImage)
 	r.GET("/files/status", s.FileJobStatus)
 	return r
 }
@@ -458,5 +460,105 @@ func mustWriteFile(t *testing.T, path, data string) {
 	}
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func makeDir(t *testing.T, file, path string) apiRsp {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{"file": file, "path": path})
+	req := httptest.NewRequest(http.MethodPost, "/files/mkdir", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	_, rsp := call(t, req)
+	return rsp
+}
+
+func downloadImage(t *testing.T, file string) (*httptest.ResponseRecorder, apiRsp) {
+	t.Helper()
+	return call(t, httptest.NewRequest(http.MethodGet, "/image/download?file="+url.QueryEscape(file), nil))
+}
+
+func TestMakeDirCreatesADirectoryAndTellsWhatIsInItsWay(t *testing.T) {
+	f := newFilesFixture(t)
+	mustWriteFile(t, filepath.Join(f.content, "taken"), "x")
+
+	for _, p := range []string{"docs", "/docs/sub"} {
+		if rsp := makeDir(t, f.image, p); rsp.Code != 0 {
+			t.Fatalf("mkdir %s: code %d: %s", p, rsp.Code, rsp.Msg)
+		}
+	}
+	if info, err := os.Stat(filepath.Join(f.content, "docs", "sub")); err != nil || !info.IsDir() {
+		t.Fatalf("docs/sub: %v, %v", info, err)
+	}
+
+	for p, want := range map[string]int{
+		"docs":      codeAlreadyExists,
+		"taken":     codeOperationFailed,
+		"missing/x": codeOperationFailed,
+		"/":         codeInvalidArgument,
+		"../x":      codeInvalidArgument,
+		"CON":       codeInvalidArgument,
+	} {
+		if rsp := makeDir(t, f.image, p); rsp.Code != want {
+			t.Errorf("mkdir %q: code %d (%s), want %d", p, rsp.Code, rsp.Msg, want)
+		}
+	}
+}
+
+func TestMakeDirIsRefusedWhileADriveServesTheImage(t *testing.T) {
+	f := newFilesFixture(t)
+	f.load(t, "lun.1", true)
+	if rsp := makeDir(t, f.image, "docs"); rsp.Code != codeMediumBusy {
+		t.Errorf("code %d (%s), want %d", rsp.Code, rsp.Msg, codeMediumBusy)
+	}
+}
+
+func TestDownloadImageStreamsTheImageAndPinsItMeanwhile(t *testing.T) {
+	f := newFilesFixture(t)
+	pinned, released := 0, 0
+	oldPin := pinImage
+	pinImage = func(path string) (func(), error) {
+		if path != f.image {
+			t.Errorf("pinned %s, want %s", path, f.image)
+		}
+		pinned++
+		return func() { released++ }, nil
+	}
+	t.Cleanup(func() { pinImage = oldPin })
+
+	rec, _ := downloadImage(t, f.image)
+	if rec.Body.String() != "image" {
+		t.Fatalf("body %q", rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Disposition"); !strings.Contains(got, `filename="x.img"`) {
+		t.Errorf("Content-Disposition %q", got)
+	}
+	if pinned != 1 || released != 1 {
+		t.Errorf("pinned %d, released %d", pinned, released)
+	}
+}
+
+func TestDownloadImageFollowsTheDriveAndBrowserRules(t *testing.T) {
+	f := newFilesFixture(t)
+
+	f.load(t, "lun.0", false)
+	if _, rsp := downloadImage(t, f.image); rsp.Code != codeMediumBusy {
+		t.Errorf("host writes: code %d, want %d", rsp.Code, codeMediumBusy)
+	}
+	f.load(t, "lun.0", true)
+	if rec, _ := downloadImage(t, f.image); rec.Body.String() != "image" {
+		t.Errorf("host reads: body %q", rec.Body.String())
+	}
+
+	oldPin := pinImage
+	pinImage = func(string) (func(), error) { return nil, diskfs.ErrBusy }
+	t.Cleanup(func() { pinImage = oldPin })
+	if _, rsp := downloadImage(t, f.image); rsp.Code != codeMediumBusy {
+		t.Errorf("open for writing: code %d, want %d", rsp.Code, codeMediumBusy)
+	}
+
+	for _, file := range []string{"", "/etc/shadow", f.image + "/../../x.img"} {
+		if _, rsp := downloadImage(t, file); rsp.Code == 0 {
+			t.Errorf("%q was served", file)
+		}
 	}
 }

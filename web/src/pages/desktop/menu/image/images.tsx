@@ -5,6 +5,7 @@ import {
   ArrowBigDownDashIcon,
   ArrowBigUpDashIcon,
   DiscIcon,
+  DownloadIcon,
   FolderOpenIcon,
   HardDriveIcon,
   LoaderCircleIcon,
@@ -352,6 +353,21 @@ export const Images = ({
                   <FolderOpenIcon size={15} />
                 </button>
               </Tooltip>
+
+              {/* The image itself, under the same rule as its files. */}
+              {!hostWrites(image) && (
+                <Tooltip title={t('image.files.download')} mouseEnterDelay={0.6}>
+                  <a
+                    href={api.imageDownloadUrl(image)}
+                    download={image.replace(/^.*[\\/]/, '')}
+                    aria-label={t('image.files.download')}
+                    className="flex h-[24px] w-[24px] items-center justify-center rounded !text-neutral-300 hover:bg-neutral-500/50 hover:!text-blue-400"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <DownloadIcon size={15} />
+                  </a>
+                </Tooltip>
+              )}
 
               {/* The confirmation is a popover rather than a dialog, so it
                   counts as part of the Media menu and does not close it. The

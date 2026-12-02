@@ -106,6 +106,10 @@ type Image interface {
 	// Write stores r as a new file and reports how many bytes landed. An
 	// existing name is refused with os.ErrExist.
 	Write(rel string, r io.Reader) (int64, error)
+	// Mkdir creates a directory. The parent must exist. A directory of that
+	// name is refused with os.ErrExist, and a file of that name with
+	// ErrNotDirectory.
+	Mkdir(rel string) error
 	// Remove deletes a file, or a directory with everything in it.
 	Remove(rel string) error
 	StatFS() (total, available uint64, err error)
@@ -119,6 +123,9 @@ var (
 	// ErrBusy reports an image that cannot be opened the way the caller
 	// asked: a write meets a reader, or the loop devices are all taken.
 	ErrBusy = errors.New("the image is busy")
+	// ErrNotDirectory reports a directory that cannot be created because a
+	// file has its name.
+	ErrNotDirectory = errors.New("a file with that name already exists")
 	// ErrReadOnly reports a change to an image opened for reading, or to a
 	// filesystem that cannot be written.
 	ErrReadOnly = errors.New("the image is read-only here")

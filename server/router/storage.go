@@ -22,12 +22,14 @@ func storageRouter(r *gin.Engine) {
 	api.POST("/storage/image/delete", service.DeleteImage)      // delete image
 	api.POST("/storage/image/create", service.CreateImage)      // create an empty exchange image
 	api.GET("/storage/image/space", service.GetImageSpace)      // the sizes a new image can have
+	api.GET("/storage/image/download", service.DownloadImage)   // download a whole image
 
 	// The files inside an image: browse it, and exchange files with the host
 	// through it while no drive serves it.
 	api.GET("/storage/files", service.ListFiles)             // list a directory in an image
 	api.GET("/storage/files/download", service.DownloadFile) // download a file from an image
 	api.POST("/storage/files/upload", service.UploadFile)    // write a file into an image
+	api.POST("/storage/files/mkdir", service.MakeDir)        // create a directory in an image
 	api.POST("/storage/files/delete", service.DeleteFile)    // delete a file or directory in an image
 	api.GET("/storage/files/status", service.FileJobStatus)  // progress of the upload running
 }

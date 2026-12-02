@@ -35,6 +35,9 @@ type mount struct {
 var (
 	mountsMu sync.Mutex
 	mounts   = map[string]*mount{}
+	// pins counts the readers of an image as a file, such as a download of the
+	// whole image. They hold no mount.
+	pins = map[string]int{}
 )
 
 // keyOf is the name an image is tracked under: the file itself, with every
@@ -71,6 +74,10 @@ func Mount(imagePath string, writable bool) (Image, error) {
 	mountsMu.Lock()
 	defer mountsMu.Unlock()
 
+	if writable && pins[key] > 0 {
+		return nil, fmt.Errorf("%w: it is being downloaded", ErrBusy)
+	}
+
 	if existing, ok := mounts[key]; ok {
 		if writable && !existing.writable {
 			return nil, fmt.Errorf("%w: it is open for reading", ErrBusy)
@@ -89,15 +96,45 @@ func Mount(imagePath string, writable bool) (Image, error) {
 	return &handle{mount: m, writable: writable}, nil
 }
 
-// State reports whether the file browser has an image open, and whether for
-// writing. The drive layer asks before it hands the image to the host.
+// Pin marks an image as being read as a file, outside a mount, and refuses
+// while the file browser has it open for writing: the reader would get a file
+// that changes underneath it. The image counts as open for reading until the
+// returned function is called.
+func Pin(imagePath string) (func(), error) {
+	key := keyOf(imagePath)
+
+	mountsMu.Lock()
+	defer mountsMu.Unlock()
+
+	if m, ok := mounts[key]; ok && m.writable {
+		return nil, fmt.Errorf("%w: it is open for writing", ErrBusy)
+	}
+	pins[key]++
+
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			mountsMu.Lock()
+			defer mountsMu.Unlock()
+
+			if pins[key]--; pins[key] == 0 {
+				delete(pins, key)
+			}
+		})
+	}, nil
+}
+
+// State reports whether an image is open here, in the file browser or for a
+// download, and whether for writing. The drive layer asks before it hands the
+// image to the host.
 func State(imagePath string) (open, writable bool) {
 	mountsMu.Lock()
 	defer mountsMu.Unlock()
 
-	m, ok := mounts[keyOf(imagePath)]
+	key := keyOf(imagePath)
+	m, ok := mounts[key]
 	if !ok {
-		return false, false
+		return pins[key] > 0, false
 	}
 	return true, m.writable
 }
@@ -236,6 +273,13 @@ func (h *handle) Write(rel string, r io.Reader) (int64, error) {
 		return 0, ErrReadOnly
 	}
 	return h.mount.tree.Write(rel, r)
+}
+
+func (h *handle) Mkdir(rel string) error {
+	if !h.writable {
+		return ErrReadOnly
+	}
+	return h.mount.tree.Mkdir(rel)
 }
 
 func (h *handle) Remove(rel string) error {

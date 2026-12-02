@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { breadcrumbs, browseState, fileSize, joinPath, parentPath } from './file-paths.ts';
+import {
+  breadcrumbs,
+  browseState,
+  fileSize,
+  joinPath,
+  parentPath,
+  uploadPlan
+} from './file-paths.ts';
 
 test('a path joins onto the root without a leading slash', () => {
   assert.equal(joinPath('/', 'a.txt'), 'a.txt');
@@ -33,6 +40,35 @@ test('an image is free, read by the host, or written by the host', () => {
   assert.equal(browseState('/data/cd.iso', drives, []), 'hostReads');
   assert.equal(browseState('/data/rw.img', drives, []), 'hostWrites');
   assert.equal(browseState('/data/v.iso', drives, ['/data/v.iso']), 'hostReads');
+});
+
+test('plain files go into the directory shown', () => {
+  assert.deepEqual(uploadPlan('/', [{ path: 'a.txt', file: 1 }]), {
+    dirs: [],
+    files: [{ dir: '/', file: 1 }]
+  });
+  assert.deepEqual(uploadPlan('docs', [{ path: 'a.txt', file: 1 }]), {
+    dirs: [],
+    files: [{ dir: 'docs', file: 1 }]
+  });
+});
+
+test('a folder is created before what it holds, and once', () => {
+  const plan = uploadPlan('docs', [
+    { path: 'top/sub/a.txt', file: 1 },
+    { path: 'top/b.txt', file: 2 },
+    { path: 'top/sub/c.txt', file: 3 }
+  ]);
+  assert.deepEqual(plan.dirs, ['docs/top', 'docs/top/sub']);
+  assert.deepEqual(plan.files, [
+    { dir: 'docs/top/sub', file: 1 },
+    { dir: 'docs/top', file: 2 },
+    { dir: 'docs/top/sub', file: 3 }
+  ]);
+});
+
+test('an empty folder is created too', () => {
+  assert.deepEqual(uploadPlan('/', [], ['top/empty']), { dirs: ['top', 'top/empty'], files: [] });
 });
 
 test('a size is named in the unit that keeps it short', () => {

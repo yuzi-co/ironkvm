@@ -42,6 +42,7 @@ var named = map[string]Rule{
 	"POST /api/storage/image/delete":      {CategoryMedia, "delete-image", false},
 	"POST /api/storage/image/create":      {CategoryMedia, "create-image", false},
 	"POST /api/storage/files/upload":      {CategoryMedia, "file-upload", false},
+	"POST /api/storage/files/mkdir":       {CategoryMedia, "file-mkdir", false},
 	"POST /api/storage/files/delete":      {CategoryMedia, "file-delete", false},
 	"POST /api/download/image":            {CategoryMedia, "download-image", false},
 	"POST /api/download/image/netboot":    {CategoryMedia, "download-image", false},
