@@ -120,6 +120,22 @@ grep -q '^cleanup$' "$work/stub.log" \
     && note "stop still runs tailscaled --cleanup" OK \
     || note "stop still runs tailscaled --cleanup" FAIL
 
+# The check used to exit only a subshell, so the daemon started anyway.
+chmod 644 "$work/bin/tailscale"
+run start
+rc=$?
+[ "$rc" = 1 ] && [ "$(daemons)" = 0 ] \
+    && note "a missing tailscale command stops the start" OK \
+    || note "a missing tailscale command stops the start (rc $rc, $(daemons) running)" FAIL
+chmod 755 "$work/bin/tailscale"
+run start
+chmod 644 "$work/bin/tailscale"
+run stop
+[ "$(daemons)" = 0 ] \
+    && note "a running daemon still stops without it" OK \
+    || note "a running daemon still stops without it" FAIL
+chmod 755 "$work/bin/tailscale"
+
 echo
 echo "===== the node state lives on /data ====="
 reset_tree mounted
