@@ -39,7 +39,7 @@ type MediaDrive struct {
 // the router supplies. A nil function leaves out the tools that need it.
 type Devices struct {
 	// PressButton holds "power" or "reset" for d. It is vm.PressButton, which
-	// the web UI, Redfish and IPMI press through: one press at a time.
+	// the web UI presses through: one press at a time, whoever asks.
 	PressButton func(kind string, d time.Duration) error
 	// PowerLEDConnected reports whether the owner has said the power LED
 	// header is wired. When it is not, the LED is never read.
