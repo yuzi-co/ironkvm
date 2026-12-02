@@ -25,29 +25,32 @@ export const Notification = () => {
     const skip = getSkipModifyPassword();
     if (skip) return;
 
-    isPasswordUpdated().then((rsp) => {
-      if (rsp.code === 0 && !rsp.data.isUpdated) {
-        api.warning({
-          key: 'no_change_password',
-          message: t('auth.changePassword'),
-          description: t('auth.changePasswordDesc'),
-          placement: 'topRight',
-          btn: (
-            <Button
-              type="primary"
-              onClick={() => {
-                api.destroy();
-                navigate('/auth/password');
-              }}
-            >
-              {t('auth.ok')}
-            </Button>
-          ),
-          duration: false,
-          onClose: () => setSkipModifyPassword(true)
-        });
-      }
-    });
+    isPasswordUpdated()
+      .then((rsp) => {
+        if (rsp.code === 0 && !rsp.data.isUpdated) {
+          api.warning({
+            key: 'no_change_password',
+            message: t('auth.changePassword'),
+            description: t('auth.changePasswordDesc'),
+            placement: 'topRight',
+            btn: (
+              <Button
+                type="primary"
+                onClick={() => {
+                  api.destroy();
+                  navigate('/auth/password');
+                }}
+              >
+                {t('auth.ok')}
+              </Button>
+            ),
+            duration: false,
+            onClose: () => setSkipModifyPassword(true)
+          });
+        }
+      })
+      // The next page load asks again.
+      .catch(() => {});
   }, [api, navigate, t]);
 
   return <>{contextHolder}</>;
@@ -64,7 +67,11 @@ export const H264ModeNotification = () => {
       if (!status) return;
 
       const latestStatus = latestStatusRef.current;
-      if (latestStatus && status.generation === latestStatus.generation && status.revision < latestStatus.revision) {
+      if (
+        latestStatus &&
+        status.generation === latestStatus.generation &&
+        status.revision < latestStatus.revision
+      ) {
         return;
       }
       latestStatusRef.current = status;

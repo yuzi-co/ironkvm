@@ -7,6 +7,7 @@ import { useStableCallback } from '@/hooks/useStableCallback.ts';
 
 import { TransferStatus } from '../../media/transfer.tsx';
 import { useImageTransfer } from '../../media/use-image-transfer.ts';
+import { SettingRow } from '../components/rows.tsx';
 
 // BootMenu downloads netboot.xyz's boot menu ISO into the image library, for
 // the virtual CD; NetbootXYZUpdate keeps it up to date. It works without the
@@ -23,11 +24,7 @@ export const BootMenu = () => {
 
   return (
     <div className="flex flex-col space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex flex-col space-y-1 pr-4">
-          <span className="text-sm font-medium">{t('download.bootMenu')}</span>
-          <span className="text-xs text-neutral-500">{t('download.bootMenuDesc')}</span>
-        </div>
+      <SettingRow strong label={t('download.bootMenu')} desc={t('download.bootMenuDesc')}>
         <Button
           icon={<DiscIcon size={16} />}
           onClick={transfer.downloadBootMenuImage}
@@ -37,7 +34,7 @@ export const BootMenu = () => {
         >
           {t('settings.netboot.isoDownload')}
         </Button>
-      </div>
+      </SettingRow>
       {!transfer.diskEnabled && (
         <span className="text-xs text-amber-500">{t('download.disabled')}</span>
       )}

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
+import { PageHeader } from '../components/rows.tsx';
 import { Logout } from './logout.tsx';
 import { Oidc } from './oidc.tsx';
 import { Sessions } from './sessions.tsx';
@@ -28,8 +29,7 @@ export const Account = () => {
 
   return (
     <>
-      <div className="text-base">{t('settings.account.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.account.title')} />
 
       <div className="flex flex-col space-y-8">
         <div className="flex items-center justify-between">

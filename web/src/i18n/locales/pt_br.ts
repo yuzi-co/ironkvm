@@ -4,6 +4,7 @@ const pt_br = {
       enabled: '{{name}} ativado',
       disabled: '{{name}} desativado',
       failed: 'A solicitação falhou. Tente novamente.',
+      forbidden: 'Esta conta não tem permissão para fazer isso.',
       network: 'Não foi possível alcançar o dispositivo. Verifique a conexão e tente novamente.',
       saved: 'Salvo',
       timeout: 'O dispositivo demorou demais para responder. Tente novamente.'

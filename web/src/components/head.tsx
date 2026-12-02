@@ -20,11 +20,14 @@ export const Head = ({ title = '', description = '' }: HeadProps = {}) => {
   useEffect(() => {
     if (!auth) return;
 
-    getWebTitle().then((rsp) => {
-      if (rsp.data?.title) {
-        setWebTitle(rsp.data.title);
-      }
-    });
+    getWebTitle()
+      .then((rsp) => {
+        if (rsp.data?.title) {
+          setWebTitle(rsp.data.title);
+        }
+      })
+      // The page keeps its own title.
+      .catch(() => {});
   }, [auth, setWebTitle]);
 
   return (

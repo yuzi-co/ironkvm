@@ -56,15 +56,15 @@ export const DASHCAM_EMPTY = -3;
 export const DASHCAM_TOO_SOON = -4;
 
 export function getDashcamState() {
-  return http.get('/api/dashcam');
+  return http.get<DashcamState>('/api/dashcam');
 }
 
 export function saveDashcamClip() {
-  return http.post('/api/dashcam/save');
+  return http.post<DashcamPending>('/api/dashcam/save');
 }
 
 export function getDashcamClips() {
-  return http.get('/api/dashcam/clips');
+  return http.get<DashcamClip[]>('/api/dashcam/clips');
 }
 
 export function deleteDashcamClip(name: string) {
@@ -77,9 +77,9 @@ export function dashcamClipUrl(name: string) {
 }
 
 export function getDashcamSettings() {
-  return http.get('/api/dashcam/settings');
+  return http.get<DashcamSettings>('/api/dashcam/settings');
 }
 
 export function setDashcamSettings(settings: DashcamSettings) {
-  return http.post('/api/dashcam/settings', settings);
+  return http.post<DashcamSettings>('/api/dashcam/settings', settings);
 }

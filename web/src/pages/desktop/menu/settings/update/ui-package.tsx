@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/ui.ts';
 import type { UiLatest, UiRelease, UiStatus } from '@/api/ui.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run, showFailure } from '@/lib/feedback.ts';
+import type { Reply } from '@/lib/http.ts';
 import { formatRange } from '@/lib/server-contract.ts';
 import { pickUpload, uiOffer, type UploadPick } from '@/lib/ui-package.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
@@ -38,7 +39,7 @@ const UiPackageSection = ({ disabled }: { disabled: boolean }) => {
     api
       .getUiStatus()
       .then((rsp) => {
-        if (rsp.code === 0) setStatus(rsp.data as UiStatus);
+        if (rsp.code === 0) setStatus(rsp.data);
       })
       .catch(() => {});
   });
@@ -60,7 +61,7 @@ const UiPackageSection = ({ disabled }: { disabled: boolean }) => {
           setCheckError(t('settings.update.ui.noPackage'));
           return;
         }
-        setLatest(rsp.data as UiLatest);
+        setLatest(rsp.data);
       })
       .catch((err) => showFailure(err))
       .finally(() => setBusy(''));
@@ -68,30 +69,23 @@ const UiPackageSection = ({ disabled }: { disabled: boolean }) => {
 
   // After an install or a rollback the server serves another UI. This page is
   // the old one, so it reloads.
-  function done(rsp: { code: number; msg?: string }, success: string) {
-    if (!showResult(rsp, { success })) {
+  async function change(request: Promise<Reply>, success: string) {
+    if (await run(request, { success })) {
+      setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
+    } else {
       loadStatus();
-      return;
     }
-    setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
+    setBusy('');
   }
 
   function update() {
     setBusy('update');
-    api
-      .updateUi()
-      .then((rsp) => done(rsp, t('settings.update.ui.installed')))
-      .catch((err) => showFailure(err))
-      .finally(() => setBusy(''));
+    void change(api.updateUi(), t('settings.update.ui.installed'));
   }
 
   function rollback() {
     setBusy('rollback');
-    api
-      .rollbackUi()
-      .then((rsp) => done(rsp, t('settings.update.ui.rolledBack')))
-      .catch((err) => showFailure(err))
-      .finally(() => setBusy(''));
+    void change(api.rollbackUi(), t('settings.update.ui.rolledBack'));
   }
 
   function choose(e: React.ChangeEvent<HTMLInputElement>) {
@@ -103,14 +97,9 @@ const UiPackageSection = ({ disabled }: { disabled: boolean }) => {
   function upload() {
     if (!pick?.ok) return;
     setBusy('upload');
-    api
-      .uploadUi(pick.pkg, pick.signature)
-      .then((rsp) => done(rsp, t('settings.update.ui.installed')))
-      .catch((err) => showFailure(err))
-      .finally(() => {
-        setBusy('');
-        setPick(null);
-      });
+    change(api.uploadUi(pick.pkg, pick.signature), t('settings.update.ui.installed')).then(() =>
+      setPick(null)
+    );
   }
 
   const describe = (r: UiRelease | undefined) => {

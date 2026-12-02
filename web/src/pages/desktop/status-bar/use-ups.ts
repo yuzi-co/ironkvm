@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/auth.ts';
 
 import { getNutState, type NutState } from '@/api/nut.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
@@ -10,10 +11,12 @@ const UPS_POLL_MS = 10 * 1000;
 
 // useUps is the NUT client's state, asked for while the status bar is mounted
 // and the tab is visible. Null until the first answer, and for good on a
-// server without the client.
+// server without the client or for a viewer.
 export function useUps(): NutState | null {
   const [state, setState] = useState<NutState | null>(null);
-  const available = useServerFeature('nut-client');
+  const supported = useServerFeature('nut-client');
+  // The server keeps the state from viewers.
+  const available = useAuth().account.role !== 'viewer' && supported;
 
   useEffect(() => {
     if (!available) return;
@@ -21,7 +24,7 @@ export function useUps(): NutState | null {
     const read = () => {
       getNutState()
         .then((rsp) => {
-          if (alive && rsp.code === 0 && rsp.data) setState(rsp.data as NutState);
+          if (alive && rsp.code === 0 && rsp.data) setState(rsp.data);
         })
         .catch(() => {
           // The next poll tries again. The bar keeps the last state meanwhile.

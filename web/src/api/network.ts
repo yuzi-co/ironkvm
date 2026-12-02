@@ -163,16 +163,16 @@ export type SyslogState = {
 };
 
 export function getSyslog() {
-  return http.get('/api/network/syslog');
+  return http.get<SyslogState>('/api/network/syslog');
 }
 
 // An empty target turns forwarding off.
 export function setSyslog(target: string) {
-  return http.post('/api/network/syslog', { target });
+  return http.post<SyslogState>('/api/network/syslog', { target });
 }
 
 export function testSyslog() {
-  return http.post('/api/network/syslog/test');
+  return http.post<{ message: string }>('/api/network/syslog/test');
 }
 
 // The client networks allowed to reach the board. An empty list allows every
@@ -184,11 +184,11 @@ export type AllowlistState = {
 };
 
 export function getAllowlist() {
-  return http.get('/api/network/allowlist');
+  return http.get<AllowlistState>('/api/network/allowlist');
 }
 
 export function setAllowlist(networks: string[]) {
-  return http.post('/api/network/allowlist', { networks });
+  return http.post<AllowlistState>('/api/network/allowlist', { networks });
 }
 
 // IPv6 on the wired interface (feature ipv6-settings). Unlike the IPv4 address
@@ -213,7 +213,7 @@ export type IPv6State = {
 };
 
 export function getIPv6() {
-  return http.get('/api/network/ipv6');
+  return http.get<IPv6State>('/api/network/ipv6');
 }
 
 export function setIPv6(mode: IPv6Mode, address: string, prefix: number, gateway: string) {
@@ -232,7 +232,7 @@ export type WebRTCForwardState = {
 };
 
 export function getWebRTCForward() {
-  return http.get('/api/network/webrtc');
+  return http.get<WebRTCForwardState>('/api/network/webrtc');
 }
 
 export function setWebRTCForward(udpPort: number, publicAddress: string) {
@@ -247,10 +247,10 @@ export type StunServerState = {
 };
 
 export function getStunServer() {
-  return http.get('/api/network/webrtc/stun');
+  return http.get<StunServerState>('/api/network/webrtc/stun');
 }
 
 // stun is host:port, "disable" to turn STUN off, or empty for the default.
 export function setStunServer(stun: string) {
-  return http.post('/api/network/webrtc/stun', { stun });
+  return http.post<StunServerState>('/api/network/webrtc/stun', { stun });
 }

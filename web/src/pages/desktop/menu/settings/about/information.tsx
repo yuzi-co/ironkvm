@@ -38,14 +38,17 @@ export const Information = () => {
   const [information, setInformation] = useState<Info>();
 
   useEffect(() => {
-    api.getInfo().then((rsp: any) => {
-      if (rsp.code !== 0) {
-        console.log(rsp.msg);
-        return;
-      }
+    api
+      .getInfo()
+      .then((rsp) => {
+        if (rsp.code !== 0) {
+          console.log(rsp.msg);
+          return;
+        }
 
-      setInformation(rsp.data);
-    });
+        setInformation(rsp.data);
+      })
+      .catch(() => {});
   }, []);
 
   return (

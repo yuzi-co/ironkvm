@@ -12,6 +12,7 @@ import {
 } from '@/lib/wait-server.ts';
 import { useStableCallback } from '@/hooks/useStableCallback.ts';
 
+import { PageHeader } from '../components/rows.tsx';
 import { CustomServer } from './custom-server.tsx';
 import { Offline } from './offline.tsx';
 import { Preview } from './preview.tsx';
@@ -98,8 +99,7 @@ export const Update = ({ setIsLocked }: UpdateProps) => {
 
   return (
     <>
-      <div className="text-base">{t('settings.update.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.update.title')} />
 
       <Preview
         checkForUpdates={checkForUpdates}

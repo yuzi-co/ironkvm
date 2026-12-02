@@ -3,10 +3,9 @@ import { Alert, Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 
 import { Section } from '../components/section.tsx';
-import { report } from './report.ts';
 import type { SshState } from './types.ts';
 
 type KeysOnlyProps = {
@@ -25,23 +24,16 @@ export const KeysOnly = ({ state, keyCount, onChange }: KeysOnlyProps) => {
 
   async function toggle(enabled: boolean) {
     setIsSaving(true);
-    try {
-      const rsp = await api.setSSHKeysOnly(enabled);
-      report(
-        rsp,
-        {
-          [-2]: t('settings.ssh.keysOnlyNeedsKey'),
-          [-3]: t('settings.ssh.notHonoured'),
-          [-4]: t('settings.ssh.reloadFailed')
-        },
-        t(enabled ? 'settings.ssh.keysOnlyOn' : 'settings.ssh.keysOnlyOff')
-      );
-    } catch (err) {
-      showFailure(err);
-    } finally {
-      await onChange();
-      setIsSaving(false);
-    }
+    await run(api.setSSHKeysOnly(enabled), {
+      success: t(enabled ? 'settings.ssh.keysOnlyOn' : 'settings.ssh.keysOnlyOff'),
+      known: {
+        [-2]: t('settings.ssh.keysOnlyNeedsKey'),
+        [-3]: t('settings.ssh.notHonoured'),
+        [-4]: t('settings.ssh.reloadFailed')
+      }
+    });
+    await onChange();
+    setIsSaving(false);
   }
 
   // The setting is on, yet sshd says it still takes passwords: an sshd that

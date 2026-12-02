@@ -1,5 +1,4 @@
 import { Fragment, ReactNode, useEffect, useRef } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Divider } from 'antd';
 import clsx from 'clsx';
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
@@ -19,6 +18,7 @@ import {
   menuDisabledItemsAtom,
   virtualDiskEnabledAtom
 } from '@/jotai/settings.ts';
+import { useAccess } from '@/hooks/useAccess.ts';
 import { useCan } from '@/hooks/useCan.ts';
 import { useMediaQuery } from '@/hooks/useMediaQuery.ts';
 import { useMenuBounds } from '@/hooks/useMenuBounds.ts';
@@ -58,12 +58,8 @@ import { Wol } from './wol';
 export const Menu = () => {
   const { t } = useTranslation();
   const nodeRef = useRef<HTMLDivElement | null>(null);
-  const { account } = useAuth();
-  const can = useCan();
-  // An account without console control gets the picture and the sound, and no
-  // control: the server refuses the rest, and the bar does not offer it.
-  const isViewer = !can('console.control');
-  const canReadDevices = can('device');
+  const access = useAccess();
+  const canReadDevices = useCan()('device');
   const [isVirtualDiskEnabled, setIsVirtualDiskEnabled] = useAtom(virtualDiskEnabledAtom);
 
   // Media only works with the Virtual Disk on. Settings keeps the atom current
@@ -144,22 +140,22 @@ export const Menu = () => {
       <Screen />
     </MenuBoundary>
   );
-  const keyboard = !isViewer && (
+  const keyboard = access.menu('keyboard') && (
     <MenuBoundary key="keyboard" name="keyboard">
       <Keyboard />
     </MenuBoundary>
   );
-  const virtualKeyboard = !isViewer && (
+  const virtualKeyboard = access.menu('virtualKeyboard') && (
     <MenuBoundary key="virtual-keyboard" name="virtual-keyboard">
       <VirtualKeyboardToggle />
     </MenuBoundary>
   );
-  const mouse = !isViewer && (
+  const mouse = access.menu('mouse') && (
     <MenuBoundary key="mouse" name="mouse">
       <Mouse />
     </MenuBoundary>
   );
-  const text = !isViewer && isEnabled('text') && (
+  const text = access.menu('text') && isEnabled('text') && (
     <MenuBoundary key="text" name="text">
       <Text />
     </MenuBoundary>
@@ -180,17 +176,17 @@ export const Menu = () => {
       <Speaker />
     </MenuBoundary>
   );
-  const roomMic = audio.roomMic && !isViewer && (
+  const roomMic = audio.roomMic && access.menu('roomMic') && (
     <MenuBoundary key="room-mic" name="room-mic">
       <RoomMic />
     </MenuBoundary>
   );
-  const media = can('library.read') && isEnabled('media') && isVirtualDiskEnabled !== false && (
+  const media = access.menu('media') && isEnabled('media') && isVirtualDiskEnabled !== false && (
     <MenuBoundary key="media" name="media">
       <Media />
     </MenuBoundary>
   );
-  const terminal = can('terminal') && isEnabled('terminal') && (
+  const terminal = access.menu('terminal') && isEnabled('terminal') && (
     <MenuBoundary key="terminal" name="terminal">
       <Terminal />
     </MenuBoundary>
@@ -198,17 +194,17 @@ export const Menu = () => {
 
   // The Tools menu shows the entries this account may use and has not hidden,
   // and leaves the bar when none is left.
-  const script = can('terminal') && isEnabled('script') && (
+  const script = access.menu('script') && isEnabled('script') && (
     <MenuBoundary name="script">
       <Script />
     </MenuBoundary>
   );
-  const wol = can('power') && isEnabled('wol') && (
+  const wol = access.menu('wol') && isEnabled('wol') && (
     <MenuBoundary name="wol">
       <Wol />
     </MenuBoundary>
   );
-  const picoclaw = can('ai') && isEnabled('picoclaw') && (
+  const picoclaw = access.menu('picoclaw') && isEnabled('picoclaw') && (
     <MenuBoundary name="picoclaw">
       <Picoclaw />
     </MenuBoundary>
@@ -223,19 +219,18 @@ export const Menu = () => {
     </MenuBoundary>
   );
 
-  const power = can('power') && isEnabled('power') && (
+  const power = access.menu('power') && isEnabled('power') && (
     <MenuBoundary key="power" name="power">
       <Power />
     </MenuBoundary>
   );
-  const settings =
-    account.role === 'viewer' ? (
-      <SignOut key="sign-out" />
-    ) : (
-      <MenuBoundary key="settings" name="settings">
-        <Settings />
-      </MenuBoundary>
-    );
+  const settings = access.settings ? (
+    <MenuBoundary key="settings" name="settings">
+      <Settings />
+    </MenuBoundary>
+  ) : (
+    <SignOut key="sign-out" />
+  );
   const fullscreen = isEnabled('fullscreen') && (
     <MenuBoundary key="fullscreen" name="fullscreen">
       <Fullscreen />
@@ -314,18 +309,21 @@ export const Menu = () => {
               isMenuHidden ? 'translate-y-[-110%] opacity-80' : 'translate-y-0 opacity-100'
             )}
           >
-            {isMenuExpanded && isKeyboardLedStatusVisible && !isNarrow && !isViewer && (
-              <div
-                className={clsx(
-                  'absolute inset-y-0 right-full mr-1 transition-all duration-300',
-                  isMenuHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
-                )}
-              >
-                <MenuBoundary name="keyboard-led-status">
-                  <KeyboardLedStatus />
-                </MenuBoundary>
-              </div>
-            )}
+            {isMenuExpanded &&
+              isKeyboardLedStatusVisible &&
+              !isNarrow &&
+              access.menu('ledStatus') && (
+                <div
+                  className={clsx(
+                    'absolute inset-y-0 right-full mr-1 transition-all duration-300',
+                    isMenuHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
+                  )}
+                >
+                  <MenuBoundary name="keyboard-led-status">
+                    <KeyboardLedStatus />
+                  </MenuBoundary>
+                </div>
+              )}
             {/* Shown to every viewer while the room microphone is open. */}
             <MenuBoundary name="room-mic-indicator">
               <RoomMicIndicator />

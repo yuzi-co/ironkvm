@@ -4,7 +4,7 @@ import { useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/room-mic.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 import {
   clampGain,
   parseRoomMicStatus,
@@ -33,13 +33,11 @@ export const RoomMic = () => {
     if (isSaving) return;
     setIsSaving(true);
 
-    api
-      .setRoomMic(settings)
+    run(api.setRoomMic(settings))
       .then((rsp) => {
-        if (!showResult(rsp)) return;
+        if (!rsp) return;
         setStatus(parseRoomMicStatus(rsp.data));
       })
-      .catch((err) => showFailure(err))
       .finally(() => {
         setIsSaving(false);
         setDraftGain(null);

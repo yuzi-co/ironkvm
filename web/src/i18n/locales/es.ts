@@ -4,6 +4,7 @@ const es = {
       enabled: '{{name}} activado',
       disabled: '{{name}} desactivado',
       failed: 'La solicitud falló. Inténtalo de nuevo.',
+      forbidden: 'Esta cuenta no tiene permiso para hacerlo.',
       network:
         'No se pudo contactar con el dispositivo. Comprueba la conexión e inténtalo de nuevo.',
       saved: 'Guardado',

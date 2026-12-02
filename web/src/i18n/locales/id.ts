@@ -4,6 +4,7 @@ const id = {
       enabled: '{{name}} diaktifkan',
       disabled: '{{name}} dinonaktifkan',
       failed: 'Permintaan gagal. Coba lagi.',
+      forbidden: 'Akun ini tidak diizinkan melakukan itu.',
       network: 'Perangkat tidak dapat dihubungi. Periksa koneksi dan coba lagi.',
       saved: 'Tersimpan',
       timeout: 'Perangkat terlalu lama menjawab. Coba lagi.'

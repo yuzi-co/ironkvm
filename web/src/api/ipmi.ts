@@ -16,7 +16,7 @@ export type IpmiSettings = {
 };
 
 export function getIpmiSettings() {
-  return http.get('/api/ipmi/settings');
+  return http.get<IpmiSettings>('/api/ipmi/settings');
 }
 
 export function setIpmiEnabled(enabled: boolean) {

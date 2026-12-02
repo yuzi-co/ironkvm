@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 
 import * as api from '@/api/auth.ts';
 import { notifyAuthExpired } from '@/lib/auth-events.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 
 // SignOut is the one account control a view-only session has: it has no
 // settings page to find the logout button in.
@@ -14,18 +14,12 @@ export const SignOut = () => {
   const navigate = useNavigate();
 
   function logout() {
-    api
-      .logout()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          showFailure(rsp);
-          return;
-        }
+    run(api.logout()).then((rsp) => {
+      if (!rsp) return;
 
-        notifyAuthExpired();
-        navigate('/auth/login');
-      })
-      .catch((err) => showFailure(err));
+      notifyAuthExpired();
+      navigate('/auth/login');
+    });
   }
 
   return (

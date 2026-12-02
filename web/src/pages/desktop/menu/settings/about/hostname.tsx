@@ -25,6 +25,7 @@ export const Hostname = ({ editable = false }: { editable?: boolean }) => {
           setHostname(rsp.data?.hostname);
         }
       })
+      .catch(() => {})
       .finally(() => {
         setIsLoading(false);
       });

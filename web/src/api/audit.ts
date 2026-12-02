@@ -74,17 +74,17 @@ export async function exportAudit(filter: AuditFilter): Promise<Blob> {
 }
 
 export function getAuditSettings() {
-  return http.get('/api/audit/settings');
+  return http.get<AuditSettings>('/api/audit/settings');
 }
 
 export function setAuditSyslog(syslog: boolean) {
-  return http.post('/api/audit/settings', { syslog });
+  return http.post<AuditSettings>('/api/audit/settings', { syslog });
 }
 
 export function getAgentTiers() {
-  return http.get('/api/agent/tiers');
+  return http.get<AgentTiers>('/api/agent/tiers');
 }
 
 export function setAgentTiers(mcp: AgentTier[], agent: AgentTier[]) {
-  return http.post('/api/agent/tiers', { mcp, agent });
+  return http.post<AgentTiers>('/api/agent/tiers', { mcp, agent });
 }

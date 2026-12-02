@@ -51,15 +51,15 @@ export type HostLogFrame = { type: 'backlog' | 'entries'; entries: HostLogEntry[
 export type HostLogFilter = { q: string; severity: number | null };
 
 export function getHostLogSettings() {
-  return http.get('/api/hostlog/settings');
+  return http.get<HostLogSettings>('/api/hostlog/settings');
 }
 
 export function setHostLogSettings(settings: HostLogSettings) {
-  return http.post('/api/hostlog/settings', settings);
+  return http.post<HostLogSettings>('/api/hostlog/settings', settings);
 }
 
 export function getHostLogState() {
-  return http.get('/api/hostlog/state');
+  return http.get<HostLogState>('/api/hostlog/state');
 }
 
 export function clearHostLog() {

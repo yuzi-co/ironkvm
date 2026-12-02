@@ -2,6 +2,7 @@ import { notifyAuthExpired } from '@/lib/auth-events.ts';
 import { HoldKeepalive, KEEPALIVE_MESSAGE } from '@/lib/hold-keepalive.ts';
 import { isTapping, tapInput } from '@/lib/input-tap.ts';
 import { getBaseUrl } from '@/lib/service.ts';
+import { SUBSCRIBE_MESSAGE } from '@/lib/state-push.ts';
 import { isViewOnly } from '@/lib/view-only.ts';
 
 // The part of the browser's message event the handlers read. The enum below
@@ -18,7 +19,9 @@ export enum MessageEvent {
   Touch = 3,
   // Sent while a key or button is held, and once when the socket opens to
   // tell the server this client sends them. See lib/hold-keepalive.ts.
-  Keepalive = KEEPALIVE_MESSAGE
+  Keepalive = KEEPALIVE_MESSAGE,
+  // Names the states the server should push. See lib/state-push.ts.
+  Subscribe = SUBSCRIBE_MESSAGE
 }
 
 // Keyboard and mouse travel over this socket and nothing else carries them, so

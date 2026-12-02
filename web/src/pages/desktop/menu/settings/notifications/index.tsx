@@ -1,20 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Button, Divider, Input, InputNumber, message, Switch, Tag } from 'antd';
+import { useState } from 'react';
+import { Button, Input, InputNumber, message, Switch, Tag } from 'antd';
 import { RefreshCwIcon, SendIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/notify.ts';
-import type {
-  NotifyChannel,
-  NotifyEventType,
-  NotifySave,
-  NotifySettings,
-  NotifyState
-} from '@/api/notify.ts';
-import { describeFailure } from '@/lib/feedback.ts';
-import { pollWhileVisible } from '@/lib/visible-poll.ts';
+import type { NotifyChannel, NotifyEventType, NotifySave, NotifySettings } from '@/api/notify.ts';
+import { run } from '@/lib/feedback.ts';
+import { usePolledState } from '@/hooks/usePolledState.ts';
 
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
+import { useSettingsForm } from '../components/use-settings-form.ts';
 
 // The page lists what was sent lately; a minute is often enough.
 const statePollMs = 30 * 1000;
@@ -24,6 +21,12 @@ const maxCooldown = 86400;
 // A secret the page has typed but not saved. Undefined means "keep what is
 // stored", an empty string means "remove it".
 type Edits = { webhookUrl?: string; ntfyToken?: string; botToken?: string };
+
+type Draft = NotifySettings & { edits: Edits };
+
+function draftOf(settings: NotifySettings): Draft {
+  return { ...settings, edits: {} };
+}
 
 const eventKeys: Record<NotifyEventType, string> = {
   'signal.lost': 'signalLost',
@@ -36,12 +39,6 @@ const eventKeys: Record<NotifyEventType, string> = {
 };
 
 const channels: NotifyChannel[] = ['webhook', 'ntfy', 'telegram'];
-
-function formatTime(value?: string) {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
 
 function toSave(s: NotifySettings, edits: Edits): NotifySave {
   return {
@@ -69,108 +66,52 @@ function toSave(s: NotifySettings, edits: Edits): NotifySave {
 // never read back: the page only learns that one is saved.
 export const Notifications = () => {
   const { t } = useTranslation();
-  const [settings, setSettings] = useState<NotifySettings | null>(null);
-  const [draft, setDraft] = useState<NotifySettings | null>(null);
-  const [edits, setEdits] = useState<Edits>({});
-  const [state, setState] = useState<NotifyState | null>(null);
-  const [isStale, setIsStale] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const {
+    data: state,
+    isStale,
+    refresh: getState
+  } = usePolledState(api.getNotifyState, statePollMs);
+  const { settings, draft, isDirty, isSaving, update, save } = useSettingsForm({
+    load: api.getNotifySettings,
+    draftOf,
+    failed: t('settings.notifications.failed'),
+    saved: t('settings.notifications.saved'),
+    onSaved: getState
+  });
   const [testing, setTesting] = useState<NotifyChannel | 'all' | null>(null);
 
-  const getSettings = useCallback(() => {
-    api
-      .getNotifySettings()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.notifications.failed')));
-          return;
-        }
-        setSettings(rsp.data);
-        setDraft(rsp.data);
-        setEdits({});
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.notifications.failed'))));
-  }, [t]);
-
-  const getState = useCallback(() => {
-    api
-      .getNotifyState()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          setIsStale(true);
-          return;
-        }
-        setState(rsp.data);
-        setIsStale(false);
-      })
-      .catch(() => setIsStale(true));
-  }, []);
-
-  useEffect(() => {
-    getSettings();
-    getState();
-    return pollWhileVisible(getState, statePollMs);
-  }, [getSettings, getState]);
-
-  function save(next: NotifySettings, withEdits: Edits) {
-    setIsSaving(true);
-    api
-      .setNotifySettings(toSave(next, withEdits))
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.notifications.failed')));
-          return;
-        }
-        setSettings(rsp.data);
-        setDraft(rsp.data);
-        setEdits({});
-        message.success(t('settings.notifications.saved'));
-        getState();
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.notifications.failed'))))
-      .finally(() => setIsSaving(false));
+  function saveDraft() {
+    if (!draft) return;
+    save(api.setNotifySettings(toSave(draft, draft.edits)));
   }
 
   // The master switch saves at once, with the settings as last saved.
   function setEnabled(enabled: boolean) {
     if (!settings) return;
-    save({ ...settings, enabled }, {});
-  }
-
-  function update(change: Partial<NotifySettings>) {
-    setDraft((current) => (current ? { ...current, ...change } : current));
+    save(api.setNotifySettings(toSave({ ...settings, enabled }, {})), {
+      keep: ['enabled']
+    });
   }
 
   function updateRule(
     type: NotifyEventType,
     change: Partial<{ enabled: boolean; cooldownSeconds: number }>
   ) {
-    setDraft((current) =>
-      current
-        ? {
-            ...current,
-            events: { ...current.events, [type]: { ...current.events[type], ...change } }
-          }
-        : current
-    );
+    if (!draft) return;
+    update({ events: { ...draft.events, [type]: { ...draft.events[type], ...change } } });
   }
 
-  const isDirty =
-    !!draft &&
-    !!settings &&
-    (JSON.stringify({ ...draft, enabled: settings.enabled }) !== JSON.stringify(settings) ||
-      Object.values(edits).some((v) => v !== undefined));
+  const edits = draft?.edits ?? {};
+  function setEdits(change: Edits) {
+    update({ edits: { ...edits, ...change } });
+  }
 
   function sendTest(channel: NotifyChannel | '') {
     setTesting(channel === '' ? 'all' : channel);
-    api
-      .sendNotifyTest(channel)
+    run(api.sendNotifyTest(channel), { fallback: t('settings.notifications.testFailed') })
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.notifications.testFailed')));
-          return;
-        }
-        const results = rsp.data as Record<string, string>;
+        if (!rsp) return;
+        const results = rsp.data;
         for (const [name, result] of Object.entries(results)) {
           if (result === 'ok') {
             message.success(
@@ -187,7 +128,6 @@ export const Notifications = () => {
         }
         getState();
       })
-      .catch((err) => message.error(describeFailure(err, t('settings.notifications.testFailed'))))
       .finally(() => setTesting(null));
   }
 
@@ -255,38 +195,31 @@ export const Notifications = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.notifications.title')}</span>
+      <PageHeader title={t('settings.notifications.title')}>
         {settings && <StatusTag running={settings.enabled} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.notifications.service')}</span>
-            <span className="text-xs text-neutral-500">
-              {t('settings.notifications.serviceDesc')}
-            </span>
-          </div>
+        <SettingRow
+          strong
+          label={t('settings.notifications.service')}
+          desc={t('settings.notifications.serviceDesc')}
+        >
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         {draft && (
           <>
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.notifications.snapshot')}</span>
-                <span className="text-xs text-neutral-500">
-                  {t('settings.notifications.snapshotDesc')}
-                </span>
-              </div>
+            <SettingRow
+              label={t('settings.notifications.snapshot')}
+              desc={t('settings.notifications.snapshotDesc')}
+            >
               <Switch checked={draft.snapshot} onChange={(snapshot) => update({ snapshot })} />
-            </div>
+            </SettingRow>
 
             <div className="flex flex-col space-y-3">
               <span className="text-sm font-medium">{t('settings.notifications.events')}</span>
@@ -374,7 +307,7 @@ export const Notifications = () => {
                   t('settings.notifications.webhookUrl'),
                   draft.webhook.urlSet,
                   edits.webhookUrl,
-                  (webhookUrl) => setEdits((e) => ({ ...e, webhookUrl })),
+                  (webhookUrl) => setEdits({ webhookUrl }),
                   'https://example.com/hook',
                   draft.webhook.urlHint
                 )}
@@ -429,7 +362,7 @@ export const Notifications = () => {
                   t('settings.notifications.ntfyToken'),
                   draft.ntfy.tokenSet,
                   edits.ntfyToken,
-                  (ntfyToken) => setEdits((e) => ({ ...e, ntfyToken })),
+                  (ntfyToken) => setEdits({ ntfyToken }),
                   'tk_...'
                 )}
                 <div className="flex justify-end">{testButton('ntfy', channelReady.ntfy)}</div>
@@ -452,7 +385,7 @@ export const Notifications = () => {
                   t('settings.notifications.botToken'),
                   draft.telegram.botTokenSet,
                   edits.botToken,
-                  (botToken) => setEdits((e) => ({ ...e, botToken })),
+                  (botToken) => setEdits({ botToken }),
                   '123456:ABC...'
                 )}
                 <div className="flex items-center justify-between gap-3">
@@ -473,12 +406,7 @@ export const Notifications = () => {
             </div>
 
             <div className="flex justify-end">
-              <Button
-                type="primary"
-                disabled={!isDirty}
-                loading={isSaving}
-                onClick={() => save(draft, edits)}
-              >
+              <Button type="primary" disabled={!isDirty} loading={isSaving} onClick={saveDraft}>
                 {t('settings.notifications.save')}
               </Button>
             </div>

@@ -1,22 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/auth.ts';
-import { Alert, Button, Divider, message, Modal, Switch, Tag } from 'antd';
+import { Alert, Button, Modal, Switch, Tag } from 'antd';
 import { RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/redfish.ts';
 import type { RedfishSession, RedfishSettings } from '@/api/redfish.ts';
-import { describeFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 import { getBaseUrl } from '@/lib/service.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
 import { CopyBlock, CopyButton } from '../components/copy-button.tsx';
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StatusTag } from '../components/status-tag.tsx';
-
-function formatTime(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
 
 // The Redfish service: its switch, where it answers, which power actions it
 // offers, and the open sessions.
@@ -36,30 +33,19 @@ export const Redfish = () => {
     : '';
 
   const getSettings = useCallback(() => {
-    api
-      .getRedfishSettings()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(t('settings.redfish.failed'));
-          return;
-        }
-        setSettings(rsp.data);
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.redfish.failed'))));
+    run(api.getRedfishSettings(), { fallback: t('settings.redfish.failed') }).then((rsp) => {
+      if (!rsp) return;
+      setSettings(rsp.data);
+    });
   }, [t]);
 
   // getSessions clears the loading flag; refreshSessions is what sets it.
   const getSessions = useCallback(() => {
-    api
-      .getRedfishSessions()
+    run(api.getRedfishSessions(), { fallback: t('settings.redfish.failed') })
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(t('settings.redfish.failed'));
-          return;
-        }
+        if (!rsp) return;
         setSessions(rsp.data || []);
       })
-      .catch((err) => message.error(describeFailure(err, t('settings.redfish.failed'))))
       .finally(() => setIsLoadingSessions(false));
   }, [t]);
 
@@ -75,18 +61,15 @@ export const Redfish = () => {
 
   function setEnabled(enabled: boolean) {
     setIsSaving(true);
-    api
-      .setRedfishEnabled(enabled)
+    run(api.setRedfishEnabled(enabled), {
+      success: t(enabled ? 'feedback.enabled' : 'feedback.disabled', { name: 'Redfish' }),
+      fallback: t('settings.redfish.failed')
+    })
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.redfish.failed')));
-          return;
-        }
+        if (!rsp) return;
         setSettings((current) => (current ? { ...current, enabled } : current));
-        message.success(t(enabled ? 'feedback.enabled' : 'feedback.disabled', { name: 'Redfish' }));
         getSessions();
       })
-      .catch((err) => message.error(describeFailure(err, t('settings.redfish.failed'))))
       .finally(() => setIsSaving(false));
   }
 
@@ -99,16 +82,8 @@ export const Redfish = () => {
       okText: t('settings.redfish.okBtn'),
       cancelText: t('settings.redfish.cancelBtn'),
       onOk: async () => {
-        try {
-          const rsp = await api.endRedfishSession(session.id);
-          if (rsp.code !== 0) {
-            message.error(describeFailure(rsp, t('settings.redfish.failed')));
-          }
-        } catch (err) {
-          message.error(describeFailure(err, t('settings.redfish.failed')));
-        } finally {
-          getSessions();
-        }
+        await run(api.endRedfishSession(session.id), { fallback: t('settings.redfish.failed') });
+        getSessions();
       }
     });
   }
@@ -116,24 +91,22 @@ export const Redfish = () => {
   return (
     <>
       {contextHolder}
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.redfish.title')}</span>
+      <PageHeader title={t('settings.redfish.title')}>
         {settings && <StatusTag running={settings.enabled} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.redfish.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.redfish.serviceDesc')}</span>
-          </div>
+        <SettingRow
+          strong
+          label={t('settings.redfish.service')}
+          desc={t('settings.redfish.serviceDesc')}
+        >
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         <PowerLedSetting />
 

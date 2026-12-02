@@ -4,6 +4,7 @@ const nl = {
       enabled: '{{name}} ingeschakeld',
       disabled: '{{name}} uitgeschakeld',
       failed: 'Het verzoek is mislukt. Probeer het opnieuw.',
+      forbidden: 'Dit account mag dat niet doen.',
       network: 'Het apparaat is niet bereikbaar. Controleer de verbinding en probeer het opnieuw.',
       saved: 'Opgeslagen',
       timeout: 'Het apparaat deed er te lang over om te antwoorden. Probeer het opnieuw.'

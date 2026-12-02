@@ -1,11 +1,11 @@
 import { ReactElement } from 'react';
-import { Popover } from 'antd';
 import { useAtom } from 'jotai';
-import { CheckIcon, PercentIcon, ScalingIcon } from 'lucide-react';
+import { PercentIcon, ScalingIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as storage from '@/lib/localstorage.ts';
 import { videoScaleAtom } from '@/jotai/screen.ts';
+import { OptionMenu } from '@/components/option-menu.tsx';
 
 const ScaleList = [
   { label: '200', value: 2 },
@@ -25,33 +25,21 @@ export const Scale = (): ReactElement => {
     storage.setVideoScale(scale);
   }
 
-  const content = (
-    <>
-      {ScaleList.map((scale) => (
-        <button
-          type="button"
-          key={scale.value}
-          className="flex h-[30px] w-full cursor-pointer items-center rounded p-0 pr-5 pl-1 text-left select-none hover:bg-neutral-700/70"
-          onClick={() => update(scale.value)}
-        >
-          <div className="flex h-[14px] w-[20px] items-end text-blue-500">
-            {scale.value === videoScale && <CheckIcon size={14} />}
-          </div>
+  return (
+    <OptionMenu
+      icon={<ScalingIcon size={18} />}
+      label={t('screen.scale')}
+      options={ScaleList.map((scale) => ({
+        value: scale.value,
+        label: (
           <div className="flex items-center space-x-0.5">
             <span>{scale.label}</span>
             <PercentIcon size={12} />
           </div>
-        </button>
-      ))}
-    </>
-  );
-
-  return (
-    <Popover content={content} placement="rightTop" arrow={false} align={{ offset: [13, 0] }}>
-      <div className="flex h-[30px] cursor-pointer items-center space-x-2 rounded px-3 text-neutral-300 hover:bg-neutral-700/50">
-        <ScalingIcon size={18} />
-        <span>{t('screen.scale')}</span>
-      </div>
-    </Popover>
+        )
+      }))}
+      value={videoScale}
+      onSelect={update}
+    />
   );
 };

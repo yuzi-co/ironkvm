@@ -1,17 +1,10 @@
-import { Popover } from 'antd';
 import { useAtom } from 'jotai';
-import {
-  CheckIcon,
-  EyeOffIcon,
-  HandIcon,
-  MousePointerIcon,
-  PlusIcon,
-  TextCursorIcon
-} from 'lucide-react';
+import { EyeOffIcon, HandIcon, MousePointerIcon, PlusIcon, TextCursorIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as ls from '@/lib/localstorage.ts';
 import { mouseStyleAtom } from '@/jotai/mouse.ts';
+import { OptionMenu } from '@/components/option-menu.tsx';
 
 export const Cursor = () => {
   const { t } = useTranslation();
@@ -31,32 +24,21 @@ export const Cursor = () => {
     ls.setMouseStyle(style);
   }
 
-  const content = (
-    <>
-      {mouseStyles.map((style) => (
-        <button
-          type="button"
-          key={style.value}
-          className="flex w-full cursor-pointer items-center space-x-1 rounded p-0 py-1.5 pr-6 pl-1 text-left select-none hover:bg-neutral-700/70"
-          onClick={() => updateMouseStyle(style.value)}
-        >
-          {/* The same blue check as the other menus marks the choice. */}
-          <div className="flex h-[14px] w-[20px] items-end text-blue-500">
-            {style.value === mouseStyle && <CheckIcon size={14} />}
-          </div>
-          <div className="flex h-[14px] w-[20px] items-end">{style.icon}</div>
-          <span>{style.name}</span>
-        </button>
-      ))}
-    </>
-  );
-
   return (
-    <Popover content={content} placement="rightTop" arrow={false} align={{ offset: [14, 0] }}>
-      <div className="flex h-[30px] cursor-pointer items-center space-x-2 rounded px-3 text-neutral-300 hover:bg-neutral-700/70">
-        <MousePointerIcon size={18} />
-        <span>{t('mouse.cursor')}</span>
-      </div>
-    </Popover>
+    <OptionMenu
+      icon={<MousePointerIcon size={18} />}
+      label={t('mouse.cursor')}
+      options={mouseStyles.map((style) => ({
+        value: style.value,
+        label: (
+          <>
+            <div className="flex h-[14px] w-[20px] items-end">{style.icon}</div>
+            <span>{style.name}</span>
+          </>
+        )
+      }))}
+      value={mouseStyle}
+      onSelect={updateMouseStyle}
+    />
   );
 };

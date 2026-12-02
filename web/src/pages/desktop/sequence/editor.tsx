@@ -14,7 +14,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/sequence.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run, showFailure } from '@/lib/feedback.ts';
 import {
   comboLabel,
   DEFAULT_ATX_MS,
@@ -153,18 +153,14 @@ const EditorModal = ({ draft, onClose }: EditorModalProps) => {
       return;
     }
     setIsSaving(true);
-    api
-      .saveMacro({ id: draft.id, name: name.trim(), steps })
+    run(api.saveMacro({ id: draft.id, name: name.trim(), steps }), {
+      success: t('keyboard.macro.saved')
+    })
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          showFailure(rsp);
-          return;
-        }
-        message.success(t('keyboard.macro.saved'));
+        if (!rsp) return;
         setMacrosVersion((v) => v + 1);
         onClose();
       })
-      .catch((err) => showFailure(err))
       .finally(() => setIsSaving(false));
   }
 

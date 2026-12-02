@@ -4,6 +4,7 @@ const hu = {
       enabled: '{{name}} bekapcsolva',
       disabled: '{{name}} kikapcsolva',
       failed: 'A kérés sikertelen. Próbálja újra.',
+      forbidden: 'Ennek a fióknak ehhez nincs jogosultsága.',
       network: 'Az eszköz nem érhető el. Ellenőrizze a kapcsolatot, és próbálja újra.',
       saved: 'Mentve',
       timeout: 'Az eszköz túl sokáig nem válaszolt. Próbálja újra.'

@@ -4,7 +4,7 @@ import { CircleHelpIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 
 import { formatBytes } from './format.ts';
 
@@ -44,6 +44,7 @@ export const Zram = () => {
         }
         setState(rsp.data);
       })
+      .catch(() => {})
       .finally(() => {
         setIsLoading(false);
       });
@@ -53,17 +54,11 @@ export const Zram = () => {
     if (isLoading) return;
     setIsLoading(true);
 
-    api
-      .setZram(enabled)
-      .then((rsp) => {
-        if (rsp.code !== 0) showFailure(rsp);
-      })
-      .catch((err) => showFailure(err))
-      .finally(() => {
-        // Read the state back either way. The server rolls a failed enable
-        // back, so what it reports is the only trustworthy answer.
-        getZram();
-      });
+    run(api.setZram(enabled)).finally(() => {
+      // Read the state back either way. The server rolls a failed enable
+      // back, so what it reports is the only trustworthy answer.
+      getZram();
+    });
   }
 
   // status is the compact line under the description.

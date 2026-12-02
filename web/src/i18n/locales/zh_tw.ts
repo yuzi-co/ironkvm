@@ -4,6 +4,7 @@ const zh_tw = {
       enabled: '{{name}} 已啟用',
       disabled: '{{name}} 已停用',
       failed: '請求失敗，請重試。',
+      forbidden: '此帳號無權執行該操作。',
       network: '無法連線到裝置。請檢查連線後重試。',
       saved: '已儲存',
       timeout: '裝置回應逾時，請重試。'

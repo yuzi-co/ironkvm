@@ -4,6 +4,7 @@ const pl = {
       enabled: '{{name}} włączone',
       disabled: '{{name}} wyłączone',
       failed: 'Żądanie nie powiodło się. Spróbuj ponownie.',
+      forbidden: 'To konto nie ma do tego uprawnień.',
       network: 'Nie można połączyć się z urządzeniem. Sprawdź połączenie i spróbuj ponownie.',
       saved: 'Zapisano',
       timeout: 'Urządzenie zbyt długo nie odpowiadało. Spróbuj ponownie.'

@@ -10,9 +10,9 @@ export type WhepSettings = {
 };
 
 export function getWhepSettings() {
-  return http.get('/api/stream/whep');
+  return http.get<WhepSettings>('/api/stream/whep');
 }
 
 export function setWhepSettings(enabled: boolean) {
-  return http.post('/api/stream/whep', { enabled });
+  return http.post<WhepSettings>('/api/stream/whep', { enabled });
 }

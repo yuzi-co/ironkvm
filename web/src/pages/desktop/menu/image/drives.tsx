@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/storage.ts';
 import { VENTOY_DEVICE } from '@/api/ventoy.ts';
+import { describeFailure } from '@/lib/feedback.ts';
 import { formatBytes } from '@/lib/health.ts';
 
 import { urlMountLabel, type UrlMount } from '../media/url-media.ts';
@@ -56,6 +57,13 @@ export const Drives = ({
           notify.open({ message: t('image.ejectFailed'), description: rsp.msg, duration: 10 });
         }
       })
+      .catch((err) =>
+        notify.open({
+          message: t('image.ejectFailed'),
+          description: describeFailure(err),
+          duration: 10
+        })
+      )
       .finally(() => {
         setEjecting('');
         onDrivesChanged();

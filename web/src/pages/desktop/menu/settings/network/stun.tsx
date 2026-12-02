@@ -37,7 +37,7 @@ export const StunServer = () => {
           setError(rsp.msg || t('settings.network.stun.loadFailed'));
           return;
         }
-        show(rsp.data as StunServerState);
+        show(rsp.data);
       })
       .catch((err) => setError(describeFailure(err, t('settings.network.stun.loadFailed'))));
   }
@@ -67,7 +67,7 @@ export const StunServer = () => {
         );
         return;
       }
-      show(rsp.data as StunServerState);
+      show(rsp.data);
       setMessage(t('settings.network.stun.saved'));
     } catch (err) {
       setError(describeFailure(err, t('settings.network.stun.saveFailed')));

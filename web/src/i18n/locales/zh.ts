@@ -4,6 +4,7 @@ const zh = {
       enabled: '{{name}} 已启用',
       disabled: '{{name}} 已禁用',
       failed: '请求失败，请重试。',
+      forbidden: '此账户无权执行该操作。',
       network: '无法连接到设备。请检查网络连接后重试。',
       saved: '已保存',
       timeout: '设备响应超时，请重试。'

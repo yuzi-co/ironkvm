@@ -41,7 +41,7 @@ export type WatchdogEntry = {
 };
 
 export function getWatchdogSettings() {
-  return http.get('/api/watchdog/settings');
+  return http.get<WatchdogSettings>('/api/watchdog/settings');
 }
 
 export function setWatchdogSettings(settings: WatchdogSettings) {
@@ -49,11 +49,11 @@ export function setWatchdogSettings(settings: WatchdogSettings) {
 }
 
 export function getWatchdogState() {
-  return http.get('/api/watchdog/state');
+  return http.get<WatchdogState>('/api/watchdog/state');
 }
 
 export function getWatchdogLog() {
-  return http.get('/api/watchdog/log');
+  return http.get<WatchdogEntry[] | null>('/api/watchdog/log');
 }
 
 // The screenshot is an image, so the page loads it with an img element, which

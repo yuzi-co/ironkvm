@@ -4,7 +4,7 @@ import { CircleHelpIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run, showFailure } from '@/lib/feedback.ts';
 
 import { formatBytes } from './format.ts';
 
@@ -48,10 +48,9 @@ export const Swap = () => {
     if (isLoading) return;
     setIsLoading(true);
 
-    api
-      .setSwap(parseInt(value))
+    run(api.setSwap(parseInt(value)), { success: t('feedback.saved') })
       .then((rsp) => {
-        if (!showResult(rsp, { success: t('feedback.saved') })) return;
+        if (!rsp) return;
 
         setSize(value);
       })

@@ -45,7 +45,7 @@ export const CustomServer = ({
           return;
         }
 
-        const config = rsp.data as api.UpdateServerConfig;
+        const config = rsp.data;
         setSavedConfig(config);
         setEnabled(config.enabled);
         setUrl(config.url || OFFICIAL_UPDATE_SERVER);
@@ -123,7 +123,7 @@ export const CustomServer = ({
           return;
         }
 
-        const saved = rsp.data as api.UpdateServerConfig;
+        const saved = rsp.data;
         savedSuccessfully = true;
         setSavedConfig(saved);
         setEnabled(saved.enabled);
@@ -231,7 +231,7 @@ export const CustomServer = ({
       >
         <div className="space-y-4 py-5">
           <p>{t('settings.update.customServer.confirmDesc')}</p>
-          <div className="break-all rounded bg-neutral-800 p-3 font-mono text-sm">
+          <div className="rounded bg-neutral-800 p-3 font-mono text-sm break-all">
             {url || OFFICIAL_UPDATE_SERVER}
           </div>
         </div>

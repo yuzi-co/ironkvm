@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Switch } from 'antd';
 import clsx from 'clsx';
 import { useAtom } from 'jotai';
@@ -15,35 +16,26 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import type { Grant } from '@/lib/grants.ts';
+import type { MenuEntry } from '@/lib/access.ts';
 import * as ls from '@/lib/localstorage.ts';
 import { menuDisabledItemsAtom } from '@/jotai/settings.ts';
-import { useCan } from '@/hooks/useCan.ts';
+import { useAccess } from '@/hooks/useAccess.ts';
 import { Robot } from '@/components/icons/robot.tsx';
 
 import { SectionHeader } from '../components/section.tsx';
 
-// The menu entries an account sees only with a grant.
-const itemGrants: Record<string, Grant> = {
-  text: 'console.control',
-  media: 'library.read',
-  terminal: 'terminal',
-  script: 'terminal',
-  picoclaw: 'ai',
-  wol: 'power',
-  power: 'power'
-};
+type Item = { key: MenuEntry; icon: ReactNode; label?: string; inTools?: boolean };
 
 export const MenuIcons = () => {
   const { t } = useTranslation();
-  const can = useCan();
+  const access = useAccess();
 
   const [menuDisabledItems, setMenuDisabledItems] = useAtom(menuDisabledItemsAtom);
 
   // In bar order. Scripts, Wake on LAN and PicoClaw are entries of the Tools
   // menu, so they are indented under it; Tools leaves the bar on its own once
   // all of them are hidden.
-  const items = [
+  const items: Item[] = [
     // The speaker also needs an audio track before it appears. This switch
     // hides it on a device that has one, the way every other icon can be
     // hidden.
@@ -58,11 +50,8 @@ export const MenuIcons = () => {
     { key: 'power', icon: <PowerIcon size={16} /> },
     { key: 'fullscreen', icon: <MaximizeIcon size={16} />, label: 'fullscreen.toggle' },
     { key: 'collapse', icon: <XIcon size={16} />, label: 'menu.collapse' }
-  ].filter((item) => {
-    if (item.key === 'tools') return can('terminal') || can('power') || can('ai');
-    const grant = itemGrants[item.key];
-    return !grant || can(grant);
-  });
+  ];
+  const offered = items.filter((item) => access.menu(item.key));
 
   function updateItems(key: string) {
     const exist = menuDisabledItems.includes(key);
@@ -83,7 +72,7 @@ export const MenuIcons = () => {
       />
 
       <div className="mt-5 flex flex-col space-y-5">
-        {items.map((item) => (
+        {offered.map((item) => (
           <div key={item.key} className="flex items-center justify-between">
             <div
               className={clsx(

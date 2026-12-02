@@ -4,6 +4,7 @@ const se = {
       enabled: '{{name}} aktiverat',
       disabled: '{{name}} inaktiverat',
       failed: 'Begäran misslyckades. Försök igen.',
+      forbidden: 'Det här kontot har inte behörighet till det.',
       network: 'Kunde inte nå enheten. Kontrollera anslutningen och försök igen.',
       saved: 'Sparat',
       timeout: 'Enheten tog för lång tid att svara. Försök igen.'

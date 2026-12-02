@@ -93,7 +93,7 @@ export const InputDisconnectedWarning = () => {
       // 403 names both hosts (ironkvm-dist#178).
       const mine = (episode.current += 1);
       http
-        .post('/origin-check')
+        .post('/api/origin-check')
         .then(() => null, probeFromError)
         .then((probe) => {
           if (episode.current !== mine || !isOpen.current) return;

@@ -4,6 +4,7 @@ import { useAtom } from 'jotai';
 import * as api from '@/api/hid.ts';
 import { isModifier } from '@/lib/keymap';
 import { leaderKeyAtom } from '@/jotai/keyboard.ts';
+import { useCan } from '@/hooks/useCan.ts';
 
 interface LeaderKeyState {
   code: string;
@@ -28,6 +29,7 @@ export function useLeaderKey(
 ): LeaderKeyHandlers {
   const [leaderKeyCode, setLeaderKeyCode] = useAtom(leaderKeyAtom);
 
+  const canControl = useCan()('console.control');
   const [recordMode, setRecordMode] = useState(false);
   const [recordedKeys, setRecordedKeys] = useState<string[]>([]);
 
@@ -40,12 +42,17 @@ export function useLeaderKey(
 
   // Get leader key
   useEffect(() => {
-    api.getLeaderKey().then((rsp: any) => {
-      if (rsp.code === 0 && rsp.data?.key !== undefined) {
-        setLeaderKeyCode(rsp.data.key);
-      }
-    });
-  }, [setLeaderKeyCode]);
+    if (!canControl) return;
+    api
+      .getLeaderKey()
+      .then((rsp) => {
+        if (rsp.code === 0 && rsp.data?.key !== undefined) {
+          setLeaderKeyCode(rsp.data.key);
+        }
+      })
+      // Unknown leaves the leader key off.
+      .catch(() => {});
+  }, [canControl, setLeaderKeyCode]);
 
   // Update leader key
   useEffect(() => {

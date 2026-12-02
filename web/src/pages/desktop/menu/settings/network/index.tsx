@@ -6,6 +6,7 @@ import { useCan } from '@/hooks/useCan.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
 import { Hostname } from '../about/hostname.tsx';
+import { PageHeader } from '../components/rows.tsx';
 import { Mdns } from '../device/mdns.tsx';
 import { AllowedNetworks } from './allowlist.tsx';
 import { DNS } from './dns.tsx';
@@ -24,8 +25,7 @@ export const Network = () => {
 
   return (
     <>
-      <div className="text-base">{t('settings.network.title')}</div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.network.title')} />
 
       {can('device') && (
         <div className="flex flex-col space-y-8">

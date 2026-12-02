@@ -1,6 +1,8 @@
-import { Popover, Tooltip } from 'antd';
-import { CheckIcon, CircleHelpIcon, ProportionsIcon } from 'lucide-react';
+import { Tooltip } from 'antd';
+import { CircleHelpIcon, ProportionsIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+
+import { OptionMenu } from '@/components/option-menu.tsx';
 
 import { applyScreenSetting } from './update.ts';
 
@@ -22,8 +24,8 @@ export const Aspect = ({ aspect, setAspect }: AspectProps) => {
   const { t } = useTranslation();
 
   const items = [
-    { key: aspectKeep, label: t('screen.aspectKeep') },
-    { key: aspectStretch, label: t('screen.aspectStretch') }
+    { value: aspectKeep, label: t('screen.aspectKeep') },
+    { value: aspectStretch, label: t('screen.aspectStretch') }
   ];
 
   async function update(value: number) {
@@ -34,29 +36,11 @@ export const Aspect = ({ aspect, setAspect }: AspectProps) => {
     setAspect(value);
   }
 
-  const content = (
-    <>
-      {items.map((item) => (
-        <button
-          type="button"
-          key={item.key}
-          className="flex w-full cursor-pointer items-center rounded p-0 py-1.5 pr-5 pl-1 text-left select-none hover:bg-neutral-700/70"
-          onClick={() => update(item.key)}
-        >
-          <div className="flex h-[14px] w-[20px] items-end text-blue-500">
-            {item.key === aspect && <CheckIcon size={14} />}
-          </div>
-          <span>{item.label}</span>
-        </button>
-      ))}
-    </>
-  );
-
   return (
-    <Popover content={content} placement="rightTop" arrow={false} align={{ offset: [14, 0] }}>
-      <div className="flex h-[30px] cursor-pointer items-center space-x-2 rounded px-3 text-neutral-300 hover:bg-neutral-700/70">
-        <ProportionsIcon size={18} />
-        <span className="text-sm select-none">{t('screen.aspect')}</span>
+    <OptionMenu
+      icon={<ProportionsIcon size={18} />}
+      label={t('screen.aspect')}
+      extra={
         <Tooltip
           title={t('screen.aspectTips')}
           placement="right"
@@ -64,7 +48,10 @@ export const Aspect = ({ aspect, setAspect }: AspectProps) => {
         >
           <CircleHelpIcon className="text-neutral-500" size={14} />
         </Tooltip>
-      </div>
-    </Popover>
+      }
+      options={items}
+      value={aspect}
+      onSelect={update}
+    />
   );
 };

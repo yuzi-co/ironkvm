@@ -26,11 +26,11 @@ export type UiLatest = {
 };
 
 export function getUiStatus() {
-  return http.get('/api/ui');
+  return http.get<UiStatus>('/api/ui');
 }
 
 export function getUiLatest() {
-  return http.get('/api/ui/latest');
+  return http.get<UiLatest>('/api/ui/latest');
 }
 
 // Downloading and unpacking a few megabytes on the board takes a while.

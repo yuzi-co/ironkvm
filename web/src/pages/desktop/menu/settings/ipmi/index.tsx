@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/auth.ts';
-import { Alert, Button, Divider, Input, message, Modal, Switch, Tag, Tooltip } from 'antd';
+import { Alert, Button, Input, message, Modal, Switch, Tag, Tooltip } from 'antd';
 import { CheckIcon, CopyIcon, RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/ipmi.ts';
 import type { IpmiSettings, IpmiUser } from '@/api/ipmi.ts';
 import { writeClipboardText } from '@/lib/clipboard.ts';
-import { describeFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 import { getHostname } from '@/lib/service.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
 import { CopyBlock } from '../components/copy-button.tsx';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StatusTag } from '../components/status-tag.tsx';
 
 // The port ipmitool assumes when -p is not given.
@@ -73,16 +74,10 @@ export const Ipmi = () => {
   const error = password ? passwordError(password) : '';
 
   const getSettings = useCallback(() => {
-    api
-      .getIpmiSettings()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.ipmi.failed')));
-          return;
-        }
-        setSettings(rsp.data);
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.ipmi.failed'))));
+    run(api.getIpmiSettings(), { fallback: t('settings.ipmi.failed') }).then((rsp) => {
+      if (!rsp) return;
+      setSettings(rsp.data);
+    });
   }, [t]);
 
   useEffect(() => {
@@ -91,17 +86,14 @@ export const Ipmi = () => {
 
   function setEnabled(enabled: boolean) {
     setIsSaving(true);
-    api
-      .setIpmiEnabled(enabled)
+    run(api.setIpmiEnabled(enabled), {
+      success: t(enabled ? 'feedback.enabled' : 'feedback.disabled', { name: 'IPMI' }),
+      fallback: t('settings.ipmi.failed')
+    })
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.ipmi.failed')));
-          return;
-        }
+        if (!rsp) return;
         setSettings((current) => (current ? { ...current, enabled } : current));
-        message.success(t(enabled ? 'feedback.enabled' : 'feedback.disabled', { name: 'IPMI' }));
       })
-      .catch((err) => message.error(describeFailure(err, t('settings.ipmi.failed'))))
       .finally(() => setIsSaving(false));
   }
 
@@ -130,19 +122,16 @@ export const Ipmi = () => {
   function savePassword() {
     if (!editing || passwordError(password)) return;
     setIsSavingPassword(true);
-    api
-      .setIpmiPassword(editing.username, password)
+    run(api.setIpmiPassword(editing.username, password), {
+      success: t('settings.ipmi.saved'),
+      fallback: t('settings.ipmi.failed')
+    })
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.ipmi.failed')));
-          return;
-        }
-        message.success(t('settings.ipmi.saved'));
+        if (!rsp) return;
         setEditing(null);
         setPassword('');
         getSettings();
       })
-      .catch((err) => message.error(describeFailure(err, t('settings.ipmi.failed'))))
       .finally(() => setIsSavingPassword(false));
   }
 
@@ -155,16 +144,8 @@ export const Ipmi = () => {
       okText: t('settings.ipmi.okBtn'),
       cancelText: t('settings.ipmi.cancelBtn'),
       onOk: async () => {
-        try {
-          const rsp = await api.clearIpmiPassword(user.username);
-          if (rsp.code !== 0) {
-            message.error(describeFailure(rsp, t('settings.ipmi.failed')));
-          }
-        } catch (err) {
-          message.error(describeFailure(err, t('settings.ipmi.failed')));
-        } finally {
-          getSettings();
-        }
+        await run(api.clearIpmiPassword(user.username), { fallback: t('settings.ipmi.failed') });
+        getSettings();
       }
     });
   }
@@ -178,26 +159,20 @@ export const Ipmi = () => {
   return (
     <>
       {contextHolder}
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.ipmi.title')}</span>
+      <PageHeader title={t('settings.ipmi.title')}>
         {settings && <StatusTag running={settings.enabled} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
         <Alert type="warning" showIcon message={t('settings.ipmi.warning')} />
 
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.ipmi.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.ipmi.serviceDesc')}</span>
-          </div>
+        <SettingRow strong label={t('settings.ipmi.service')} desc={t('settings.ipmi.serviceDesc')}>
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         <PowerLedSetting />
 

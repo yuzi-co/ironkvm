@@ -29,7 +29,7 @@ export const AllowedNetworks = () => {
           setError(rsp.msg || t('settings.network.allowlist.loadFailed'));
           return;
         }
-        const data = rsp.data as AllowlistState;
+        const data = rsp.data;
         setState(data);
         setText(formatNetworks(data.networks));
       })
@@ -48,7 +48,7 @@ export const AllowedNetworks = () => {
         setError(rsp.msg || t('settings.network.allowlist.saveFailed'));
         return;
       }
-      const data = rsp.data as AllowlistState;
+      const data = rsp.data;
       setState(data);
       setText(formatNetworks(data.networks));
     } catch (err) {

@@ -66,15 +66,15 @@ export const SLOT_UNAVAILABLE = -2;
 export const SLOT_BUSY = -3;
 
 export function getSlotStatus() {
-  return http.get('/api/slot');
+  return http.get<SlotStatus>('/api/slot');
 }
 
 export function getSlotImages() {
-  return http.get('/api/slot/images');
+  return http.get<SlotImage[]>('/api/slot/images');
 }
 
 export function getInstallProgress() {
-  return http.get('/api/slot/install');
+  return http.get<InstallProgress>('/api/slot/install');
 }
 
 export function installSlot(req: InstallRequest) {

@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
-import { Button, InputNumber, Popover } from 'antd';
+import { Button, InputNumber } from 'antd';
 import { CheckIcon, ScanBarcodeIcon, XIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+
+import { OptionCheck, OptionMenu } from '@/components/option-menu.tsx';
 
 import { applyScreenSetting } from './update.ts';
 
 const fpsList = [
-  { key: 60, label: '60Hz' },
-  { key: 30, label: '30Hz' },
-  { key: 24, label: '24Hz' }
+  { value: 60, label: '60Hz' },
+  { value: 30, label: '30Hz' },
+  { value: 24, label: '24Hz' }
 ];
 
 const defaultFps = [60, 30, 24];
@@ -49,43 +51,23 @@ export const Fps = ({ fps, setFps }: FpsProps) => {
     }
   }
 
-  const content = (
-    <>
-      {/* default fps list */}
-      {fpsList.map((item) => (
-        <button
-          type="button"
-          key={item.key}
-          className="flex w-full cursor-pointer items-center rounded p-0 py-1.5 pl-1 text-left select-none hover:bg-neutral-700/70"
-          onClick={() => update(item.key)}
-        >
-          <div className="flex h-[14px] w-[20px] items-end text-blue-500">
-            {item.key === fps && <CheckIcon size={14} />}
-          </div>
-          <span>{item.label}</span>
-        </button>
-      ))}
-
+  return (
+    <OptionMenu
+      icon={<ScanBarcodeIcon size={18} />}
+      label={t('screen.fps')}
+      options={fpsList}
+      value={fps}
+      onSelect={update}
+    >
       {/* customize fps */}
       <button
         type="button"
         className="flex w-full cursor-pointer items-center rounded p-0 py-1.5 pr-5 pl-1 text-left select-none hover:bg-neutral-700/70"
         onClick={showCustomize}
       >
-        {defaultFps.includes(fps) ? (
-          <>
-            <div className="flex h-[14px] w-[20px] items-end"></div>
-            <span>{t('screen.customizeFps')}</span>
-          </>
-        ) : (
-          <>
-            <div className="flex h-[14px] w-[20px] items-end text-blue-500">
-              <CheckIcon size={14} />
-            </div>
-            <span>{t('screen.customizeFps')}</span>
-            <span className="text-xs">{`(${fps}Hz)`}</span>
-          </>
-        )}
+        <OptionCheck checked={!defaultFps.includes(fps)} />
+        <span>{t('screen.customizeFps')}</span>
+        {!defaultFps.includes(fps) && <span className="text-xs">{`(${fps}Hz)`}</span>}
       </button>
 
       {isCustomize && (
@@ -105,15 +87,6 @@ export const Fps = ({ fps, setFps }: FpsProps) => {
           />
         </div>
       )}
-    </>
-  );
-
-  return (
-    <Popover content={content} placement="rightTop" arrow={false} align={{ offset: [14, 0] }}>
-      <div className="flex h-[30px] cursor-pointer items-center space-x-2 rounded px-3 text-neutral-300 hover:bg-neutral-700/70">
-        <ScanBarcodeIcon size={18} />
-        <span className="text-sm select-none">{t('screen.fps')}</span>
-      </div>
-    </Popover>
+    </OptionMenu>
   );
 };

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Divider, message, Switch } from 'antd';
+import { Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/whep.ts';
 import type { WhepSettings } from '@/api/whep.ts';
-import { describeFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 import { getBaseUrl } from '@/lib/service.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
 
 import { CopyBlock, CopyRow } from '../components/copy-button.tsx';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { gstreamerCommand, obsGstreamerPipeline, whepEndpoint } from './commands.ts';
 
 // The session count changes when a player connects, which nothing announces.
@@ -26,7 +27,7 @@ export const Whep = () => {
       .getWhepSettings()
       .then((rsp) => {
         if (rsp.code !== 0) return;
-        setSettings(rsp.data as WhepSettings);
+        setSettings(rsp.data);
       })
       .catch(() => {});
   }, []);
@@ -38,17 +39,14 @@ export const Whep = () => {
 
   function setEnabled(enabled: boolean) {
     setIsSaving(true);
-    api
-      .setWhepSettings(enabled)
+    run(api.setWhepSettings(enabled), {
+      success: t('settings.whep.saved'),
+      fallback: t('settings.whep.failed')
+    })
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.whep.failed')));
-          return;
-        }
-        setSettings(rsp.data as WhepSettings);
-        message.success(t('settings.whep.saved'));
+        if (!rsp) return;
+        setSettings(rsp.data);
       })
-      .catch((err) => message.error(describeFailure(err, t('settings.whep.failed'))))
       .finally(() => setIsSaving(false));
   }
 
@@ -56,21 +54,16 @@ export const Whep = () => {
 
   return (
     <>
-      <div className="text-base">WHEP</div>
-      <Divider className="opacity-50" />
+      <PageHeader title="WHEP" />
 
       <div className="flex flex-col space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.whep.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.whep.serviceDesc')}</span>
-          </div>
+        <SettingRow strong label={t('settings.whep.service')} desc={t('settings.whep.serviceDesc')}>
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         <span className="text-xs text-neutral-500">{t('settings.whep.token')}</span>
 

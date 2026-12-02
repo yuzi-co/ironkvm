@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { useAuth } from '@/contexts/auth.ts';
 import { Badge, Input, Modal, Tooltip } from 'antd';
 import clsx from 'clsx';
 import { useAtom, useSetAtom } from 'jotai';
@@ -37,13 +36,12 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/application.ts';
-import type { Grant } from '@/lib/grants.ts';
+import type { SettingsTab } from '@/lib/access.ts';
 import * as ls from '@/lib/localstorage.ts';
 import { versionGt } from '@/lib/version.ts';
 import { keyboardLockAtom } from '@/jotai/keyboard.ts';
 import { settingsOpenRequestAtom, submenuOpenCountAtom } from '@/jotai/settings.ts';
-import { useCan } from '@/hooks/useCan.ts';
-import { useServerFeature } from '@/hooks/useServerFeature.ts';
+import { useAccess } from '@/hooks/useAccess.ts';
 import { useStableCallback } from '@/hooks/useStableCallback.ts';
 import { PanelBoundary } from '@/components/error-boundary';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -140,7 +138,7 @@ function PageLoading() {
 }
 
 type Tab = {
-  id: string;
+  id: SettingsTab;
   group: Group;
   icon: ReactNode;
   // A name that needs no translation; otherwise settings.<id>.title.
@@ -161,42 +159,10 @@ function useIsNarrow() {
   return useSyncExternalStore(subscribeNarrow, () => window.matchMedia(narrowQuery).matches);
 }
 
-// The grants that open a settings page, any one of them.
-const tabGrants: Record<string, Grant[]> = {
-  device: ['device', 'reboot'],
-  performance: ['device'],
-  update: ['update'],
-  network: ['network', 'device'],
-  vpn: ['vpn'],
-  ssh: ['ssh'],
-  tls: ['network'],
-  mcp: ['mcp'],
-  media: ['library.write']
-};
-
 export const Settings = () => {
   const { t } = useTranslation();
-  const { account } = useAuth();
-  const can = useCan();
-  const canUpdate = can('update');
-  // A page no grant opens is for administrators.
-  function allowed(tab: string) {
-    return account.role === 'admin' || (tabGrants[tab] ?? []).some(can);
-  }
-  const hasAudit = useServerFeature('audit-log') === true;
-  // The server decides whether these pages have anything to talk to.
-  const hasNotifications = useServerFeature('notifications') === true;
-  const hasHostLog = useServerFeature('host-log') === true;
-  // The NUT client is there only on a server that declares it.
-  const nutSupported = useServerFeature('nut-client') === true;
-  // Backup holds the settings file and the diagnostics bundle, each its own feature.
-  const hasSettingsBackup = useServerFeature('settings-backup') === true;
-  const hasDiagnostics = useServerFeature('diagnostics-bundle') === true;
-  const hasWhep = useServerFeature('whep') === true;
-  const hasRtsp = useServerFeature('rtsp') === true;
-  const hasSrt = useServerFeature('srt') === true;
-  const hasDashcam = useServerFeature('dashcam') === true;
-  const hasBackup = hasSettingsBackup || hasDiagnostics;
+  const access = useAccess();
+  const canUpdate = access.tab('update');
   // Below sm the sidebar shows icons only, so each item needs a tooltip.
   const isNarrow = useIsNarrow();
 
@@ -214,7 +180,7 @@ export const Settings = () => {
   // The sidebar orders tabs by group, and within a group by this list. About
   // comes first so that a first visit opens on it, though the sidebar shows
   // it last, in the footer.
-  const tabs: Tab[] = [
+  const allTabs: Tab[] = [
     { id: 'about', group: 'footer', icon: <BadgeInfoIcon {...icon16} />, component: <About /> },
     {
       id: 'account',
@@ -229,182 +195,152 @@ export const Settings = () => {
       icon: <PaletteIcon {...icon16} />,
       component: <Preferences />
     },
-    ...(
-      [
-        {
-          id: 'device',
-          group: 'system',
-          icon: <SmartphoneIcon {...icon16} />,
-          component: <Device />
-        },
-        {
-          id: 'performance',
-          group: 'system',
-          icon: <GaugeIcon {...icon16} />,
-          component: <Performance />
-        },
-        {
-          id: 'watchdog',
-          group: 'system',
-          icon: <HeartPulseIcon {...icon16} />,
-          component: <Watchdog />
-        },
-        ...(hasDashcam
-          ? ([
-              {
-                id: 'dashcam',
-                group: 'system',
-                icon: <CctvIcon {...icon16} />,
-                component: <Dashcam />
-              }
-            ] satisfies Tab[])
-          : []),
-        ...(hasHostLog
-          ? ([
-              {
-                id: 'hostLog',
-                group: 'system',
-                icon: <ScrollTextIcon {...icon16} />,
-                component: <HostLog />
-              }
-            ] satisfies Tab[])
-          : []),
-        {
-          id: 'update',
-          group: 'system',
-          icon: <CircleArrowUpIcon {...icon16} />,
-          component: <Update setIsLocked={setIsLocked} />
-        },
-        ...(hasBackup
-          ? ([
-              {
-                id: 'backup',
-                group: 'system',
-                icon: <ArchiveIcon {...icon16} />,
-                component: <Backup />
-              }
-            ] satisfies Tab[])
-          : []),
-        {
-          id: 'network',
-          group: 'network',
-          icon: <NetworkIcon {...icon16} />,
-          component: <Network />
-        },
-        {
-          id: 'vpn',
-          group: 'network',
-          icon: <ShieldIcon {...icon16} />,
-          label: 'VPN',
-          component: <VpnTab isLocked={isLocked} setIsLocked={setIsLocked} />
-        },
-        {
-          id: 'ssh',
-          group: 'access',
-          icon: <TerminalIcon {...icon16} />,
-          label: 'SSH',
-          component: <Ssh />
-        },
-        { id: 'vnc', group: 'access', icon: <ScreenShareIcon {...icon16} />, component: <Vnc /> },
-        ...(hasWhep
-          ? ([
-              {
-                id: 'whep',
-                group: 'access',
-                icon: <CastIcon {...icon16} />,
-                label: 'WHEP',
-                component: <Whep />
-              }
-            ] satisfies Tab[])
-          : []),
-        ...(hasRtsp
-          ? ([
-              {
-                id: 'rtsp',
-                group: 'access',
-                icon: <CastIcon {...icon16} />,
-                label: 'RTSP',
-                component: <Rtsp />
-              }
-            ] satisfies Tab[])
-          : []),
-        ...(hasSrt
-          ? ([
-              {
-                id: 'srt',
-                group: 'access',
-                icon: <CastIcon {...icon16} />,
-                label: 'SRT',
-                component: <Srt />
-              }
-            ] satisfies Tab[])
-          : []),
-        ...(hasAudit
-          ? ([
-              {
-                id: 'audit',
-                group: 'access',
-                icon: <ScrollTextIcon {...icon16} />,
-                component: <Audit />
-              }
-            ] satisfies Tab[])
-          : []),
-        {
-          id: 'tls',
-          group: 'access',
-          icon: <LockKeyholeIcon {...icon16} />,
-          label: 'TLS',
-          component: <Tls setIsLocked={setIsLocked} />
-        },
-        {
-          id: 'ipmi',
-          group: 'integrations',
-          icon: <PowerIcon {...icon16} />,
-          component: <Ipmi />
-        },
-        {
-          id: 'redfish',
-          group: 'integrations',
-          icon: <ServerCogIcon {...icon16} />,
-          component: <Redfish />
-        },
-        { id: 'mcp', group: 'integrations', icon: <BotIcon {...icon16} />, component: <MCP /> },
-        ...(hasNotifications
-          ? ([
-              {
-                id: 'notifications',
-                group: 'integrations',
-                icon: <BellIcon {...icon16} />,
-                component: <Notifications />
-              }
-            ] satisfies Tab[])
-          : []),
-        ...(nutSupported
-          ? ([
-              {
-                id: 'nut',
-                group: 'integrations',
-                icon: <BatteryChargingIcon {...icon16} />,
-                label: 'NUT',
-                component: <Nut />
-              }
-            ] satisfies Tab[])
-          : []),
-        {
-          id: 'netboot',
-          group: 'boot',
-          icon: <MonitorDownIcon {...icon16} />,
-          component: <Netboot setIsLocked={setIsLocked} />
-        },
-        {
-          id: 'media',
-          group: 'boot',
-          icon: <DiscIcon {...icon16} />,
-          component: <VirtualMedia setIsLocked={setIsLocked} />
-        }
-      ] satisfies Tab[]
-    ).filter((tab) => allowed(tab.id))
+    {
+      id: 'device',
+      group: 'system',
+      icon: <SmartphoneIcon {...icon16} />,
+      component: <Device />
+    },
+    {
+      id: 'performance',
+      group: 'system',
+      icon: <GaugeIcon {...icon16} />,
+      component: <Performance />
+    },
+    {
+      id: 'watchdog',
+      group: 'system',
+      icon: <HeartPulseIcon {...icon16} />,
+      component: <Watchdog />
+    },
+
+    {
+      id: 'dashcam',
+      group: 'system',
+      icon: <CctvIcon {...icon16} />,
+      component: <Dashcam />
+    },
+
+    {
+      id: 'hostLog',
+      group: 'system',
+      icon: <ScrollTextIcon {...icon16} />,
+      component: <HostLog />
+    },
+    {
+      id: 'update',
+      group: 'system',
+      icon: <CircleArrowUpIcon {...icon16} />,
+      component: <Update setIsLocked={setIsLocked} />
+    },
+
+    {
+      id: 'backup',
+      group: 'system',
+      icon: <ArchiveIcon {...icon16} />,
+      component: <Backup />
+    },
+    {
+      id: 'network',
+      group: 'network',
+      icon: <NetworkIcon {...icon16} />,
+      component: <Network />
+    },
+    {
+      id: 'vpn',
+      group: 'network',
+      icon: <ShieldIcon {...icon16} />,
+      label: 'VPN',
+      component: <VpnTab isLocked={isLocked} setIsLocked={setIsLocked} />
+    },
+    {
+      id: 'ssh',
+      group: 'access',
+      icon: <TerminalIcon {...icon16} />,
+      label: 'SSH',
+      component: <Ssh />
+    },
+    { id: 'vnc', group: 'access', icon: <ScreenShareIcon {...icon16} />, component: <Vnc /> },
+
+    {
+      id: 'whep',
+      group: 'access',
+      icon: <CastIcon {...icon16} />,
+      label: 'WHEP',
+      component: <Whep />
+    },
+
+    {
+      id: 'rtsp',
+      group: 'access',
+      icon: <CastIcon {...icon16} />,
+      label: 'RTSP',
+      component: <Rtsp />
+    },
+
+    {
+      id: 'srt',
+      group: 'access',
+      icon: <CastIcon {...icon16} />,
+      label: 'SRT',
+      component: <Srt />
+    },
+
+    {
+      id: 'audit',
+      group: 'access',
+      icon: <ScrollTextIcon {...icon16} />,
+      component: <Audit />
+    },
+    {
+      id: 'tls',
+      group: 'access',
+      icon: <LockKeyholeIcon {...icon16} />,
+      label: 'TLS',
+      component: <Tls setIsLocked={setIsLocked} />
+    },
+    {
+      id: 'ipmi',
+      group: 'integrations',
+      icon: <PowerIcon {...icon16} />,
+      component: <Ipmi />
+    },
+    {
+      id: 'redfish',
+      group: 'integrations',
+      icon: <ServerCogIcon {...icon16} />,
+      component: <Redfish />
+    },
+    { id: 'mcp', group: 'integrations', icon: <BotIcon {...icon16} />, component: <MCP /> },
+
+    {
+      id: 'notifications',
+      group: 'integrations',
+      icon: <BellIcon {...icon16} />,
+      component: <Notifications />
+    },
+
+    {
+      id: 'nut',
+      group: 'integrations',
+      icon: <BatteryChargingIcon {...icon16} />,
+      label: 'NUT',
+      component: <Nut />
+    },
+    {
+      id: 'netboot',
+      group: 'boot',
+      icon: <MonitorDownIcon {...icon16} />,
+      component: <Netboot setIsLocked={setIsLocked} />
+    },
+    {
+      id: 'media',
+      group: 'boot',
+      icon: <DiscIcon {...icon16} />,
+      component: <VirtualMedia setIsLocked={setIsLocked} />
+    }
   ];
+  const tabs = allTabs.filter((tab) => access.tab(tab.id));
   const groups = groupTabs(tabs);
   const footer = tabs.filter((tab) => tab.group === 'footer');
   const labelOf = (tab: Tab) => tab.label ?? t(`settings.${tab.id}.title`);
@@ -425,18 +361,22 @@ export const Settings = () => {
     const skip = ls.getSkipUpdate();
     if (skip) return;
 
-    api.getVersion().then((rsp: any) => {
-      if (rsp.code !== 0) {
-        return;
-      }
-      if (!rsp.data?.current || !rsp.data?.latest) {
-        return;
-      }
+    api
+      .getVersion()
+      .then((rsp) => {
+        if (rsp.code !== 0) {
+          return;
+        }
+        if (!rsp.data?.current || !rsp.data?.latest) {
+          return;
+        }
 
-      if (versionGt(rsp.data.latest, rsp.data.current)) {
-        setIsUpdateAvailable(true);
-      }
-    });
+        if (versionGt(rsp.data.latest, rsp.data.current)) {
+          setIsUpdateAvailable(true);
+        }
+      })
+      // Without an answer there is no update to point at.
+      .catch(() => {});
   }, [canUpdate]);
 
   useEffect(() => {
@@ -466,7 +406,7 @@ export const Settings = () => {
   // openModal opens on the tab asked for, when this account has it, and
   // otherwise on the one initialTab picks.
   function openModal(requested?: string) {
-    const ids = tabs.map((tab) => tab.id);
+    const ids: string[] = tabs.map((tab) => tab.id);
     setQuery('');
     prefetchPages(ids);
     if (requested && ids.includes(requested)) {

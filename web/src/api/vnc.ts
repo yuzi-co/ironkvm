@@ -38,7 +38,7 @@ export type VncState = {
 };
 
 export function getVncSettings() {
-  return http.get('/api/vnc/settings');
+  return http.get<VncSettings>('/api/vnc/settings');
 }
 
 export function setVncSettings(settings: VncSettingsRequest) {
@@ -46,7 +46,7 @@ export function setVncSettings(settings: VncSettingsRequest) {
 }
 
 export function getVncState() {
-  return http.get('/api/vnc/state');
+  return http.get<VncState>('/api/vnc/state');
 }
 
 export function disconnectVnc() {

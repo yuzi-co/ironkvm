@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Divider, Input, InputNumber, message, Switch, Tag } from 'antd';
+import { Alert, Button, Divider, Input, InputNumber, Switch, Tag } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/nut.ts';
-import type { NutEvent, NutSettings, NutSettingsRequest, NutState, NutStatus } from '@/api/nut.ts';
-import { describeFailure } from '@/lib/feedback.ts';
-import { pollWhileVisible } from '@/lib/visible-poll.ts';
+import type { NutEvent, NutSettings, NutState, NutStatus } from '@/api/nut.ts';
+import { usePolledState } from '@/hooks/usePolledState.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
+import { useSettingsForm } from '../components/use-settings-form.ts';
 
 // The client polls the UPS every five seconds.
 const statePollMs = 10 * 1000;
@@ -28,133 +29,67 @@ const statusColors: Record<NutStatus, string> = {
   unreachable: 'red'
 };
 
-function formatTime(value?: string) {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+// The fields of the page. The password is a new one, or empty to leave the
+// stored one alone.
+type Draft = NutSettings & { password: string };
+
+function draftOf(settings: NutSettings): Draft {
+  return { ...settings, password: '' };
+}
+
+function clean(draft: Draft): Draft {
+  return {
+    ...draft,
+    host: draft.host.trim(),
+    ups: draft.ups.trim(),
+    username: draft.username.trim()
+  };
 }
 
 // The NUT client: its switch and settings, what the UPS and the host are doing
 // now, and the last things the client did.
 export const Nut = () => {
   const { t } = useTranslation();
-  const [settings, setSettings] = useState<NutSettings | null>(null);
-  const [draft, setDraft] = useState<NutSettings | null>(null);
-  // A new password, or null to leave the stored one alone.
-  const [password, setPassword] = useState('');
-  const [state, setState] = useState<NutState | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  // Set when the last poll failed, so the state shown may be old.
-  const [isStale, setIsStale] = useState(false);
+  const { data: state, isStale, refresh: getState } = usePolledState(api.getNutState, statePollMs);
+  const { settings, draft, edited, isDirty, isSaving, update, save } = useSettingsForm({
+    load: api.getNutSettings,
+    draftOf,
+    clean,
+    failed: t('settings.nut.failed'),
+    saved: t('settings.nut.saved'),
+    onSaved: getState
+  });
 
-  const getSettings = useCallback(() => {
-    api
-      .getNutSettings()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(t('settings.nut.failed'));
-          return;
-        }
-        setSettings(rsp.data);
-        setDraft(rsp.data);
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.nut.failed'))));
-  }, [t]);
-
-  const getState = useCallback(() => {
-    api
-      .getNutState()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          setIsStale(true);
-          return;
-        }
-        setState(rsp.data);
-        setIsStale(false);
-      })
-      .catch(() => setIsStale(true));
-  }, []);
-
-  useEffect(() => {
-    getSettings();
-    getState();
-
-    return pollWhileVisible(getState, statePollMs);
-  }, [getSettings, getState]);
-
-  function save(next: NutSettings, extra: { password?: string; clearPassword?: boolean } = {}) {
+  function saveAll(
+    next: NutSettings,
+    extra: { password?: string; clearPassword?: boolean } = {},
+    keep?: (keyof Draft)[]
+  ) {
     const { passwordSet, ...body } = next;
-    const request: NutSettingsRequest = { ...body, ...extra };
-
-    setIsSaving(true);
-    api
-      .setNutSettings(request)
-      .then((rsp) => {
-        if (rsp.code === -3) {
-          // The server refuses to enable the client without the power LED.
-          message.error(t('settings.nut.needsLed'));
-          return;
-        }
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.nut.failed')));
-          return;
-        }
-        const passwordNow = extra.clearPassword ? false : extra.password ? true : passwordSet;
-        setSettings({ ...next, passwordSet: passwordNow });
-        setDraft((current) =>
-          current ? { ...current, enabled: next.enabled, passwordSet: passwordNow } : next
-        );
-        setPassword('');
-        message.success(t('settings.nut.saved'));
-        getState();
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.nut.failed'))))
-      .finally(() => setIsSaving(false));
+    const passwordNow = extra.clearPassword ? false : extra.password ? true : passwordSet;
+    save(api.setNutSettings({ ...body, ...extra }), {
+      next: { ...next, passwordSet: passwordNow },
+      keep,
+      // The server refuses to enable the client without the power LED.
+      known: { [-3]: t('settings.nut.needsLed') }
+    });
   }
 
   // The switch saves at once, with the settings as they were last saved.
   function setEnabled(enabled: boolean) {
-    if (!settings) return;
-    save({ ...settings, enabled });
+    if (settings) saveAll({ ...settings, enabled }, {}, ['enabled']);
   }
 
-  function update<K extends keyof NutSettings>(key: K, value: NutSettings[K]) {
-    setDraft((current) => (current ? { ...current, [key]: value } : current));
-  }
-
-  const host = draft?.host.trim() ?? '';
-  const isHostValid = host === '' || hostPattern.test(host);
-  const isDirty =
-    !!draft &&
-    !!settings &&
-    (host !== settings.host ||
-      draft.port !== settings.port ||
-      draft.ups.trim() !== settings.ups ||
-      draft.username.trim() !== settings.username ||
-      password !== '' ||
-      draft.onBatteryMinutes !== settings.onBatteryMinutes ||
-      draft.forceOffMinutes !== settings.forceOffMinutes ||
-      draft.powerOnRestore !== settings.powerOnRestore ||
-      draft.powerOnMinCharge !== settings.powerOnMinCharge ||
-      draft.powerOnDelaySeconds !== settings.powerOnDelaySeconds);
+  const isHostValid = !edited || edited.host === '' || hostPattern.test(edited.host);
 
   function saveDraft() {
-    if (!draft || !settings || !isHostValid) return;
-    save(
-      {
-        ...draft,
-        enabled: settings.enabled,
-        host,
-        ups: draft.ups.trim(),
-        username: draft.username.trim()
-      },
-      password ? { password } : {}
-    );
+    if (!edited || !settings || !isHostValid) return;
+    const { password, ...next } = edited;
+    saveAll({ ...next, enabled: settings.enabled }, password ? { password } : {});
   }
 
   function removePassword() {
-    if (!settings) return;
-    save(settings, { clearPassword: true });
+    if (settings) saveAll(settings, { clearPassword: true }, ['passwordSet']);
   }
 
   function formatDuration(seconds: number) {
@@ -210,44 +145,34 @@ export const Nut = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.nut.title')}</span>
+      <PageHeader title={t('settings.nut.title')}>
         {settings && <StatusTag running={settings.enabled} />}
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
         <PowerLedSetting />
 
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.nut.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.nut.serviceDesc')}</span>
-          </div>
+        <SettingRow strong label={t('settings.nut.service')} desc={t('settings.nut.serviceDesc')}>
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
             onChange={setEnabled}
           />
-        </div>
+        </SettingRow>
 
         <Alert type="warning" showIcon message={t('settings.nut.notice')} />
 
         {draft && (
           <div className="flex flex-col space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.host')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.nut.hostDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.nut.host')} desc={t('settings.nut.hostDesc')}>
               <Input
                 style={{ width: 180 }}
                 value={draft.host}
                 status={isHostValid ? undefined : 'error'}
                 placeholder="192.168.1.5"
-                onChange={(e) => update('host', e.target.value)}
+                onChange={(e) => update({ host: e.target.value })}
               />
-            </div>
+            </SettingRow>
             {!isHostValid && (
               <span className="text-xs text-red-500">{t('settings.nut.hostInvalid')}</span>
             )}
@@ -260,7 +185,7 @@ export const Nut = () => {
                 max={65535}
                 precision={0}
                 value={draft.port}
-                onChange={(value) => update('port', value ?? 3493)}
+                onChange={(value) => update({ port: value ?? 3493 })}
               />
             </div>
 
@@ -271,25 +196,19 @@ export const Nut = () => {
                 maxLength={64}
                 value={draft.ups}
                 placeholder="ups"
-                onChange={(e) => update('ups', e.target.value)}
+                onChange={(e) => update({ ups: e.target.value })}
               />
             </div>
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.username')}</span>
-                <span className="text-xs text-neutral-500">
-                  {t('settings.nut.credentialsDesc')}
-                </span>
-              </div>
+            <SettingRow label={t('settings.nut.username')} desc={t('settings.nut.credentialsDesc')}>
               <Input
                 style={{ width: 180 }}
                 maxLength={64}
                 autoComplete="off"
                 value={draft.username}
-                onChange={(e) => update('username', e.target.value)}
+                onChange={(e) => update({ username: e.target.value })}
               />
-            </div>
+            </SettingRow>
 
             <div className="flex items-center justify-between">
               <div className="flex flex-col space-y-1 pr-4">
@@ -302,9 +221,9 @@ export const Nut = () => {
                 style={{ width: 180 }}
                 maxLength={128}
                 autoComplete="new-password"
-                value={password}
+                value={draft.password}
                 placeholder={settings?.passwordSet ? t('settings.nut.passwordKeep') : undefined}
-                onChange={(e) => setPassword(e.target.value.replace(/\s/g, ''))}
+                onChange={(e) => update({ password: e.target.value.replace(/\s/g, '') })}
               />
             </div>
             {settings?.passwordSet && (
@@ -317,11 +236,7 @@ export const Nut = () => {
 
             <Divider className="my-0 opacity-50" />
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.onBattery')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.nut.onBatteryDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.nut.onBattery')} desc={t('settings.nut.onBatteryDesc')}>
               <InputNumber
                 style={{ width: 150 }}
                 min={0}
@@ -329,15 +244,11 @@ export const Nut = () => {
                 precision={0}
                 value={draft.onBatteryMinutes}
                 addonAfter={t('settings.nut.minutes')}
-                onChange={(value) => update('onBatteryMinutes', value ?? 0)}
+                onChange={(value) => update({ onBatteryMinutes: value ?? 0 })}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.forceOff')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.nut.forceOffDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.nut.forceOff')} desc={t('settings.nut.forceOffDesc')}>
               <InputNumber
                 style={{ width: 150 }}
                 min={0}
@@ -345,30 +256,23 @@ export const Nut = () => {
                 precision={0}
                 value={draft.forceOffMinutes}
                 addonAfter={t('settings.nut.minutes')}
-                onChange={(value) => update('forceOffMinutes', value ?? 0)}
+                onChange={(value) => update({ forceOffMinutes: value ?? 0 })}
               />
-            </div>
+            </SettingRow>
 
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col space-y-1 pr-4">
-                <span className="text-sm">{t('settings.nut.powerOn')}</span>
-                <span className="text-xs text-neutral-500">{t('settings.nut.powerOnDesc')}</span>
-              </div>
+            <SettingRow label={t('settings.nut.powerOn')} desc={t('settings.nut.powerOnDesc')}>
               <Switch
                 checked={draft.powerOnRestore}
-                onChange={(value) => update('powerOnRestore', value)}
+                onChange={(value) => update({ powerOnRestore: value })}
               />
-            </div>
+            </SettingRow>
 
             {draft.powerOnRestore && (
               <>
-                <div className="flex items-center justify-between">
-                  <div className="flex flex-col space-y-1 pr-4">
-                    <span className="text-sm">{t('settings.nut.minCharge')}</span>
-                    <span className="text-xs text-neutral-500">
-                      {t('settings.nut.minChargeDesc')}
-                    </span>
-                  </div>
+                <SettingRow
+                  label={t('settings.nut.minCharge')}
+                  desc={t('settings.nut.minChargeDesc')}
+                >
                   <InputNumber
                     style={{ width: 150 }}
                     min={0}
@@ -376,15 +280,11 @@ export const Nut = () => {
                     precision={0}
                     value={draft.powerOnMinCharge}
                     addonAfter="%"
-                    onChange={(value) => update('powerOnMinCharge', value ?? 0)}
+                    onChange={(value) => update({ powerOnMinCharge: value ?? 0 })}
                   />
-                </div>
+                </SettingRow>
 
-                <div className="flex items-center justify-between">
-                  <div className="flex flex-col space-y-1 pr-4">
-                    <span className="text-sm">{t('settings.nut.delay')}</span>
-                    <span className="text-xs text-neutral-500">{t('settings.nut.delayDesc')}</span>
-                  </div>
+                <SettingRow label={t('settings.nut.delay')} desc={t('settings.nut.delayDesc')}>
                   <InputNumber
                     style={{ width: 150 }}
                     min={minDelaySeconds}
@@ -392,9 +292,9 @@ export const Nut = () => {
                     precision={0}
                     value={draft.powerOnDelaySeconds}
                     addonAfter={t('settings.nut.secondsUnit')}
-                    onChange={(value) => update('powerOnDelaySeconds', value ?? minDelaySeconds)}
+                    onChange={(value) => update({ powerOnDelaySeconds: value ?? minDelaySeconds })}
                   />
-                </div>
+                </SettingRow>
               </>
             )}
 

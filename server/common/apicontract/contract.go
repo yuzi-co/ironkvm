@@ -55,6 +55,7 @@ var features = []string{
 	"share-links",         // /api/auth/share, /api/auth/share-links: expiring view-only links
 	"slot-install",        // /api/slot: A/B slot status, install with progress, try, confirm, revert (see SetProbe)
 	"srt",                 // /api/stream/srt: the SRT listener's settings and callers
+	"state-push",          // SubscribeEvent on /api/ws: LED, HID, drive and press states pushed on change
 	"status-bar",          // GET /api/stream/info
 	"stun-server",         // /api/network/webrtc/stun: the STUN server, or off
 	"ui-update",           // /api/ui: separately installed UI packages

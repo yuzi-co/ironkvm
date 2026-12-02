@@ -4,7 +4,7 @@ import { CircleHelpIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 import { rebootAndReload } from '@/lib/reboot.ts';
 import { useCan } from '@/hooks/useCan.ts';
 
@@ -41,6 +41,7 @@ export const CpuFreq = () => {
         }
         setState(rsp.data);
       })
+      .catch(() => {})
       .finally(() => {
         setIsLoading(false);
       });
@@ -50,17 +51,11 @@ export const CpuFreq = () => {
     if (isLoading) return;
     setIsLoading(true);
 
-    api
-      .setCpuFreq(value)
-      .then((rsp) => {
-        if (rsp.code !== 0) showFailure(rsp);
-      })
-      .catch((err) => showFailure(err))
-      .finally(() => {
-        // Read the state back either way: the change only takes effect on the
-        // next boot, so what matters now is the target the server recorded.
-        getCpuFreq();
-      });
+    run(api.setCpuFreq(value)).finally(() => {
+      // Read the state back either way: the change only takes effect on the
+      // next boot, so what matters now is the target the server recorded.
+      getCpuFreq();
+    });
   }
 
   function reboot() {

@@ -41,7 +41,7 @@ export const IPv6 = () => {
           setError(rsp.msg || t('settings.network.ipv6.loadFailed'));
           return;
         }
-        const data = rsp.data as IPv6State;
+        const data = rsp.data;
         setState(data);
         setMode(data.mode);
         setAddress(data.address);

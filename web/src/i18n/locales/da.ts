@@ -4,6 +4,7 @@ const da = {
       enabled: '{{name}} slået til',
       disabled: '{{name}} slået fra',
       failed: 'Anmodningen mislykkedes. Prøv igen.',
+      forbidden: 'Denne konto har ikke tilladelse til det.',
       network: 'Kunne ikke nå enheden. Tjek forbindelsen og prøv igen.',
       saved: 'Gemt',
       timeout: 'Enheden var for længe om at svare. Prøv igen.'

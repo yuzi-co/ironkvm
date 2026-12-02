@@ -5,7 +5,7 @@ import { RepeatIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/sequence.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run, showFailure } from '@/lib/feedback.ts';
 import { getAutoTapSettings, setAutoTapSettings } from '@/lib/localstorage.ts';
 import {
   AUTO_TAP_INTERVAL,
@@ -93,16 +93,11 @@ export const AutoTap = () => {
   function stop() {
     if (isBusy) return;
     setIsBusy(true);
-    api
-      .stopSequence()
+    run(api.stopSequence())
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          showFailure(rsp);
-          return;
-        }
+        if (!rsp) return;
         setStatus(rsp.data);
       })
-      .catch((err) => showFailure(err))
       .finally(() => setIsBusy(false));
   }
 

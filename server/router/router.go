@@ -148,6 +148,7 @@ func server(r *gin.Engine) {
 	runtimeRouter(r, lifecycle)
 	agentRouter(r, chatBridge, chatAgent)
 	wsRouter(r)
+	pushStates(picoclawService)
 	downloadRouter(r)
 	extensionsRouter(r)
 	debugRouter(r)

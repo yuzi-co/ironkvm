@@ -4,6 +4,7 @@ const nb = {
       enabled: '{{name}} slått på',
       disabled: '{{name}} slått av',
       failed: 'Forespørselen mislyktes. Prøv igjen.',
+      forbidden: 'Denne kontoen har ikke tillatelse til det.',
       network: 'Fikk ikke kontakt med enheten. Sjekk tilkoblingen og prøv igjen.',
       saved: 'Lagret',
       timeout: 'Enheten brukte for lang tid på å svare. Prøv igjen.'

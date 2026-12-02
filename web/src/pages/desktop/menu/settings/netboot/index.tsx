@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Divider, message, Modal, Switch, Tag } from 'antd';
+import { Alert, Button, message, Modal, Switch, Tag } from 'antd';
 import { RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +9,8 @@ import { getUsbNetwork } from '@/api/virtual-device.ts';
 import { describeFailure } from '@/lib/feedback.ts';
 
 import { CopyRow } from '../components/copy-button.tsx';
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { usePoll } from '../components/use-poll.ts';
 import { ErrorDetail } from '../vpn/error-detail.tsx';
 import { BootMenu } from './boot-menu.tsx';
@@ -20,11 +22,6 @@ const statusPollMs = 5 * 1000;
 type NetbootProps = {
   setIsLocked: (isLocked: boolean) => void;
 };
-
-function formatTime(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
 
 // Network boot of the host: the add-on (dnsmasq and the boot files), the USB
 // link side, proxy DHCP on the LAN, the netboot.xyz ISO for the virtual CD,
@@ -170,8 +167,7 @@ export const Netboot = ({ setIsLocked }: NetbootProps) => {
   return (
     <>
       {contextHolder}
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.netboot.title')}</span>
+      <PageHeader title={t('settings.netboot.title')}>
         <Button
           type="text"
           size="small"
@@ -181,8 +177,7 @@ export const Netboot = ({ setIsLocked }: NetbootProps) => {
           title={t('settings.netboot.refresh')}
           onClick={refresh}
         />
-      </div>
-      <Divider className="opacity-50" />
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
         <span className="text-xs text-neutral-500">{t('settings.netboot.description')}</span>
@@ -222,18 +217,14 @@ export const Netboot = ({ setIsLocked }: NetbootProps) => {
 
         {/* The USB link */}
         <div className="flex flex-col space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex flex-col space-y-1 pr-4">
-              <span className="text-sm font-medium">{t('settings.netboot.usb')}</span>
-              <span className="text-xs text-neutral-500">{t('settings.netboot.usbDesc')}</span>
-            </div>
+          <SettingRow strong label={t('settings.netboot.usb')} desc={t('settings.netboot.usbDesc')}>
             <Switch
               checked={status?.usb ?? false}
               loading={!status || busy === 'usb'}
               disabled={!status?.installed || (!!busy && busy !== 'usb')}
               onChange={setUsb}
             />
-          </div>
+          </SettingRow>
 
           {needsLink && (
             <Alert
@@ -277,18 +268,14 @@ export const Netboot = ({ setIsLocked }: NetbootProps) => {
 
         {/* The LAN */}
         <div className="flex flex-col space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex flex-col space-y-1 pr-4">
-              <span className="text-sm font-medium">{t('settings.netboot.lan')}</span>
-              <span className="text-xs text-neutral-500">{t('settings.netboot.lanDesc')}</span>
-            </div>
+          <SettingRow strong label={t('settings.netboot.lan')} desc={t('settings.netboot.lanDesc')}>
             <Switch
               checked={status?.lan ?? false}
               loading={!status || busy === 'lan'}
               disabled={!status?.installed || (!!busy && busy !== 'lan')}
               onChange={setLan}
             />
-          </div>
+          </SettingRow>
 
           {status?.lan && (
             <>

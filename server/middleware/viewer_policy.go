@@ -74,21 +74,24 @@ func ViewerMayReach(method, route string) bool {
 	return ok
 }
 
-// allowByRole ends the request with 403 when the route is not one the principal
-// may reach: for a viewer, one of viewerRoutes; for a user, also one a grant of
-// the account opens. It reports whether the request goes on.
-func allowByRole(c *gin.Context, principal Principal) bool {
+// MayReach reports whether a principal may call a route: for a viewer, one of
+// viewerRoutes; for a user, also one a grant of the account opens.
+func MayReach(principal Principal, method, route string) bool {
 	switch principal.Role {
 	case authn.RoleAdmin:
 		return true
 	case authn.RoleUser:
-		if userMayReach(principal, c.Request.Method, c.FullPath()) {
-			return true
-		}
+		return userMayReach(principal, method, route)
 	default:
-		if ViewerMayReach(c.Request.Method, c.FullPath()) {
-			return true
-		}
+		return ViewerMayReach(method, route)
+	}
+}
+
+// allowByRole ends the request with 403 when the route is not one the principal
+// may reach. It reports whether the request goes on.
+func allowByRole(c *gin.Context, principal Principal) bool {
+	if MayReach(principal, c.Request.Method, c.FullPath()) {
+		return true
 	}
 	log.Debugf("%s %s refused %s %s", principal.Role, principal.Username, c.Request.Method, c.FullPath())
 	// Left on the request so the audit log names the account that tried.

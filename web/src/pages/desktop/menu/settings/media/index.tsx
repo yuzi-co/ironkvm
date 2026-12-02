@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Divider, Popconfirm } from 'antd';
+import { Alert, Button, Popconfirm } from 'antd';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +10,7 @@ import { UpstreamUpdate } from '@/components/upstream-update.tsx';
 
 import { useVentoyRequests } from '../../image/use-ventoy.ts';
 import { ventoyStatusText } from '../../image/ventoy-status.ts';
+import { PageHeader } from '../components/rows.tsx';
 
 type VirtualMediaProps = {
   setIsLocked: (isLocked: boolean) => void;
@@ -45,8 +46,7 @@ export const VirtualMedia = ({ setIsLocked }: VirtualMediaProps) => {
   return (
     <>
       {contextHolder}
-      <span className="text-base">{t('settings.media.title')}</span>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.media.title')} />
 
       <div className="flex flex-col space-y-6">
         <span className="text-xs text-neutral-500">{t('settings.media.description')}</span>

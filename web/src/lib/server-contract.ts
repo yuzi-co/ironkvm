@@ -46,6 +46,7 @@ export const SERVER_FEATURES = [
   'share-links', // /api/auth/share and /api/auth/share-links (Settings > Account > Share links)
   'slot-install', // /api/slot (Settings > Update: system slots, install, try, confirm, revert)
   'srt', // /api/stream/srt (Settings > SRT)
+  'state-push', // /api/ws pushes LED, HID, drive and press states (no poll while it does)
   'status-bar', // GET /api/stream/info (status bar source line)
   'stun-server', // /api/network/webrtc/stun (Settings > Network > STUN server)
   'ui-update', // /api/ui: separate UI packages (Settings > Update)

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Divider, message, Switch } from 'antd';
+import { Alert, message, Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { describeFailure, showFailure, showResult } from '@/lib/feedback.ts';
+import { describeFailure, run } from '@/lib/feedback.ts';
 
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StatusTag } from '../components/status-tag.tsx';
 import { AuthorizedKeys } from './authorized-keys.tsx';
 import { Connection } from './connection.tsx';
@@ -58,16 +59,11 @@ export const Ssh = () => {
 
   async function toggle(enable: boolean) {
     setIsSwitching(true);
-    try {
-      const rsp = enable ? await api.enableSSH() : await api.disableSSH();
-      const success = t(enable ? 'feedback.enabled' : 'feedback.disabled', { name: 'SSH' });
-      showResult(rsp, { success });
-    } catch (err) {
-      showFailure(err);
-    } finally {
-      await loadState();
-      setIsSwitching(false);
-    }
+    await run(enable ? api.enableSSH() : api.disableSSH(), {
+      success: t(enable ? 'feedback.enabled' : 'feedback.disabled', { name: 'SSH' })
+    });
+    await loadState();
+    setIsSwitching(false);
   }
 
   const rootWarning =
@@ -79,24 +75,16 @@ export const Ssh = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <span className="text-base">SSH</span>
-        {state && <StatusTag running={state.running} />}
-      </div>
-      <Divider className="opacity-50" />
+      <PageHeader title="SSH">{state && <StatusTag running={state.running} />}</PageHeader>
 
       <div className="flex flex-col space-y-8">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.ssh.service')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.ssh.serviceDesc')}</span>
-          </div>
+        <SettingRow strong label={t('settings.ssh.service')} desc={t('settings.ssh.serviceDesc')}>
           <Switch
             checked={state?.enabled ?? false}
             loading={!state || isSwitching}
             onChange={toggle}
           />
-        </div>
+        </SettingRow>
 
         {rootWarning && (
           <Alert

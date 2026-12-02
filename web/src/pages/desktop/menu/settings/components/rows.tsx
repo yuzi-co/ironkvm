@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Divider } from 'antd';
 
 // A bordered list of label and value rows, as the VNC page shows its session.
 export const Rows = ({ rows, footer }: { rows: [string, ReactNode][]; footer?: ReactNode }) => (
@@ -20,21 +21,35 @@ export const Rows = ({ rows, footer }: { rows: [string, ReactNode][]; footer?: R
   </div>
 );
 
-// SettingRow is a setting's name and help beside its control.
+// SettingRow is a setting's name and help beside its control. The switch of a
+// whole page is strong.
 export const SettingRow = ({
   label,
   desc,
+  strong = false,
   children
 }: {
-  label: string;
-  desc?: string;
+  label: ReactNode;
+  desc?: ReactNode;
+  strong?: boolean;
   children: ReactNode;
 }) => (
   <div className="flex items-center justify-between">
     <div className="flex flex-col space-y-1 pr-4">
-      <span className="text-sm">{label}</span>
+      <span className={strong ? 'text-sm font-medium' : 'text-sm'}>{label}</span>
       {desc && <span className="text-xs text-neutral-500">{desc}</span>}
     </div>
     {children}
   </div>
+);
+
+// PageHeader is the title of a settings page, with its state beside it.
+export const PageHeader = ({ title, children }: { title: string; children?: ReactNode }) => (
+  <>
+    <div className="flex items-center justify-between">
+      <span className="text-base">{title}</span>
+      {children}
+    </div>
+    <Divider className="opacity-50" />
+  </>
 );

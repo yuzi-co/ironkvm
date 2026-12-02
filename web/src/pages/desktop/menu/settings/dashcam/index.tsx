@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Checkbox, Divider, InputNumber, message, Popconfirm, Switch } from 'antd';
+import { Alert, Button, Checkbox, InputNumber, Popconfirm, Switch } from 'antd';
 import { DownloadIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/dashcam.ts';
-import type { DashcamClip, DashcamSettings, DashcamState } from '@/api/dashcam.ts';
-import { describeFailure } from '@/lib/feedback.ts';
-import { pollWhileVisible } from '@/lib/visible-poll.ts';
+import type { DashcamSettings } from '@/api/dashcam.ts';
+import { run } from '@/lib/feedback.ts';
+import { usePolledState } from '@/hooks/usePolledState.ts';
 
+import { formatTime } from '../components/format-time.ts';
+import { PageHeader, SettingRow } from '../components/rows.tsx';
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
-import { formatTime } from '../streaming/format.ts';
-import { SettingRow } from '../streaming/rows.tsx';
+import { useSettingsForm } from '../components/use-settings-form.ts';
 import { clipSize, LIMITS, settingsProblem, triggerKey } from './format.ts';
 
 // The ring and the clips change on their own: a clip is written after its
@@ -21,83 +21,41 @@ const pollMs = 5 * 1000;
 // clip, and the clips on the board with download and delete.
 export const Dashcam = () => {
   const { t } = useTranslation();
-  const [settings, setSettings] = useState<DashcamSettings | null>(null);
-  const [draft, setDraft] = useState<DashcamSettings | null>(null);
-  const [state, setState] = useState<DashcamState | null>(null);
-  const [clips, setClips] = useState<DashcamClip[] | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isStale, setIsStale] = useState(false);
+  const state = usePolledState(api.getDashcamState, pollMs);
+  const clips = usePolledState(api.getDashcamClips, pollMs);
 
-  const loadSettings = useCallback(() => {
-    api
-      .getDashcamSettings()
-      .then((rsp) => {
-        if (rsp.code !== 0) return;
-        setSettings(rsp.data);
-        setDraft(rsp.data);
-      })
-      .catch(() => setIsStale(true));
-  }, []);
+  const isStale = state.isStale || clips.isStale;
 
-  const loadState = useCallback(() => {
-    Promise.all([api.getDashcamState(), api.getDashcamClips()])
-      .then(([stateRsp, clipsRsp]) => {
-        if (stateRsp.code === 0) setState(stateRsp.data);
-        if (clipsRsp.code === 0) setClips(clipsRsp.data ?? []);
-        setIsStale(stateRsp.code !== 0 || clipsRsp.code !== 0);
-      })
-      .catch(() => setIsStale(true));
-  }, []);
-
-  useEffect(() => {
-    loadSettings();
-    loadState();
-    return pollWhileVisible(loadState, pollMs);
-  }, [loadSettings, loadState]);
-
-  function save(next: DashcamSettings) {
-    setIsSaving(true);
-    api
-      .setDashcamSettings(next)
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.dashcam.failed')));
-          return;
-        }
-        setSettings(rsp.data);
-        setDraft(rsp.data);
-        message.success(t('settings.dashcam.saved'));
-        loadState();
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.dashcam.failed'))))
-      .finally(() => setIsSaving(false));
+  function refresh() {
+    state.refresh();
+    clips.refresh();
   }
 
-  function update<K extends keyof DashcamSettings>(key: K, value: DashcamSettings[K]) {
-    setDraft((current) => (current ? { ...current, [key]: value } : current));
+  const { settings, draft, isDirty, isSaving, update, save } = useSettingsForm({
+    load: api.getDashcamSettings,
+    draftOf: (s) => s,
+    failed: t('settings.dashcam.failed'),
+    saved: t('settings.dashcam.saved'),
+    onSaved: refresh
+  });
+  function saveAll(next: DashcamSettings, keep?: (keyof DashcamSettings)[]) {
+    save(api.setDashcamSettings(next), { keep });
   }
 
   function setTrigger(key: keyof DashcamSettings['triggers'], value: boolean) {
-    setDraft((current) =>
-      current ? { ...current, triggers: { ...current.triggers, [key]: value } } : current
-    );
+    if (draft) update({ triggers: { ...draft.triggers, [key]: value } });
   }
 
   function remove(name: string) {
-    api
-      .deleteDashcamClip(name)
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.dashcam.deleteFailed')));
-          return;
-        }
-        message.success(t('settings.dashcam.deleted'));
-        loadState();
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.dashcam.deleteFailed'))));
+    run(api.deleteDashcamClip(name), {
+      success: t('settings.dashcam.deleted'),
+      fallback: t('settings.dashcam.deleteFailed')
+    }).then((rsp) => {
+      if (!rsp) return;
+      refresh();
+    });
   }
 
-  const isDirty = !!draft && !!settings && JSON.stringify(draft) !== JSON.stringify(settings);
   const problem = draft ? settingsProblem(draft) : null;
 
   function triggerLabel(trigger: string) {
@@ -107,35 +65,33 @@ export const Dashcam = () => {
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <span className="text-base">{t('settings.dashcam.title')}</span>
-        {state && <StatusTag running={state.running} stale={isStale} />}
-      </div>
-      <Divider className="opacity-50" />
+      <PageHeader title={t('settings.dashcam.title')}>
+        {state.data && <StatusTag running={state.data.running} stale={isStale} />}
+      </PageHeader>
 
       <div className="flex flex-col space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex flex-col space-y-1 pr-4">
-            <span className="text-sm font-medium">{t('settings.dashcam.enabled')}</span>
-            <span className="text-xs text-neutral-500">{t('settings.dashcam.enabledDesc')}</span>
-          </div>
+        <SettingRow
+          strong
+          label={t('settings.dashcam.enabled')}
+          desc={t('settings.dashcam.enabledDesc')}
+        >
           <Switch
             checked={settings?.enabled ?? false}
             loading={!settings || isSaving}
-            onChange={(value) => settings && save({ ...settings, enabled: value })}
+            onChange={(value) => settings && saveAll({ ...settings, enabled: value }, ['enabled'])}
           />
-        </div>
+        </SettingRow>
 
         <Alert type="info" showIcon message={t('settings.dashcam.cost')} />
 
-        {state?.enabled && !state.running && (
+        {state.data?.enabled && !state.data.running && (
           <Alert type="warning" showIcon message={t('settings.dashcam.noVideo')} />
         )}
-        {state?.lastError && (
+        {state.data?.lastError && (
           <Alert
             type="error"
             showIcon
-            message={t('settings.dashcam.lastError', { error: state.lastError })}
+            message={t('settings.dashcam.lastError', { error: state.data.lastError })}
           />
         )}
 
@@ -152,7 +108,7 @@ export const Dashcam = () => {
                 precision={0}
                 addonAfter="s"
                 value={draft.seconds}
-                onChange={(value) => update('seconds', value ?? 60)}
+                onChange={(value) => update({ seconds: value ?? 60 })}
               />
             </SettingRow>
 
@@ -167,7 +123,7 @@ export const Dashcam = () => {
                 precision={0}
                 addonAfter="s"
                 value={draft.postSeconds}
-                onChange={(value) => update('postSeconds', value ?? 0)}
+                onChange={(value) => update({ postSeconds: value ?? 0 })}
               />
             </SettingRow>
 
@@ -178,7 +134,7 @@ export const Dashcam = () => {
               <div className="flex flex-col items-end space-y-2">
                 <Checkbox
                   checked={draft.maxKbps === 0}
-                  onChange={(e) => update('maxKbps', e.target.checked ? 0 : 2000)}
+                  onChange={(e) => update({ maxKbps: e.target.checked ? 0 : 2000 })}
                 >
                   {t('settings.dashcam.bitrateStream')}
                 </Checkbox>
@@ -190,7 +146,7 @@ export const Dashcam = () => {
                     precision={0}
                     addonAfter="kbit/s"
                     value={draft.maxKbps}
-                    onChange={(value) => update('maxKbps', value ?? LIMITS.minKbps)}
+                    onChange={(value) => update({ maxKbps: value ?? LIMITS.minKbps })}
                   />
                 )}
               </div>
@@ -207,7 +163,7 @@ export const Dashcam = () => {
                 precision={0}
                 addonAfter="MB"
                 value={draft.storageMB}
-                onChange={(value) => update('storageMB', value ?? 200)}
+                onChange={(value) => update({ storageMB: value ?? 200 })}
               />
             </SettingRow>
 
@@ -239,7 +195,7 @@ export const Dashcam = () => {
                 type="primary"
                 disabled={!isDirty || problem !== null}
                 loading={isSaving}
-                onClick={() => draft && save(draft)}
+                onClick={() => saveAll(draft)}
               >
                 {t('settings.dashcam.save')}
               </Button>
@@ -247,27 +203,27 @@ export const Dashcam = () => {
           </div>
         )}
 
-        {state?.running && (
+        {state.data?.running && (
           <SettingRow label={t('settings.dashcam.buffered')}>
             <span className="text-sm text-neutral-300">
               {t('settings.dashcam.bufferedValue', {
-                seconds: Math.round(state.buffered),
-                size: clipSize(state.bufferedBytes),
-                budget: clipSize(state.budgetBytes)
+                seconds: Math.round(state.data.buffered),
+                size: clipSize(state.data.bufferedBytes),
+                budget: clipSize(state.data.budgetBytes)
               })}
             </span>
           </SettingRow>
         )}
 
-        {clips && (
+        {clips.data && (
           <div className={`flex flex-col space-y-2 ${isStale ? 'opacity-60' : ''}`}>
             <span className="text-sm font-medium">{t('settings.dashcam.clips')}</span>
             {isStale && <StaleNote />}
-            {clips.length === 0 ? (
+            {clips.data.length === 0 ? (
               <span className="text-xs text-neutral-500">{t('settings.dashcam.noClips')}</span>
             ) : (
               <div className="flex flex-col overflow-hidden rounded-xl border border-neutral-700/50 bg-neutral-800/40">
-                {clips.map((clip, index) => (
+                {clips.data.map((clip, index) => (
                   <div
                     key={clip.name}
                     className={`flex items-center justify-between px-4 py-2 ${index > 0 ? 'border-t border-neutral-800' : ''}`}

@@ -4,7 +4,7 @@ import { MoveIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run, showFailure } from '@/lib/feedback.ts';
 
 type JigglerProps = {
   // Changes each time the mouse menu opens, so the switch shows what the
@@ -53,12 +53,10 @@ export const Jiggler = ({ refreshKey }: JigglerProps) => {
     if (isLoading) return;
     setIsSaving(true);
 
-    api
-      .setMouseJiggler(value, mode)
+    run(api.setMouseJiggler(value, mode))
       .then((rsp) => {
-        if (showResult(rsp)) setEnabled(value);
+        if (rsp) setEnabled(value);
       })
-      .catch((err) => showFailure(err))
       .finally(() => setIsSaving(false));
   }
 
