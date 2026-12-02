@@ -28,6 +28,9 @@ const (
 	// KeepaliveEvent says the browser still holds the keys and buttons it
 	// last reported. See hold_watch.go.
 	KeepaliveEvent
+	// SubscribeEvent names the states the page wants pushed, as one byte of
+	// State.Bit values. See state_push.go.
+	SubscribeEvent
 )
 
 const (
@@ -154,6 +157,10 @@ func (c *Client) handleMessage(data []byte) {
 		}
 		sequence.NoteUserInput()
 		c.queueManualTouch(contacts)
+	case SubscribeEvent:
+		if len(data) == 2 && c.states != nil {
+			c.states.Subscribe(data[1])
+		}
 	}
 }
 

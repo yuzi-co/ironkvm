@@ -94,11 +94,20 @@ type powerConfirmation struct {
 type confirmationStore struct {
 	mu    sync.Mutex
 	items map[string]*powerConfirmation
+	// onChange is called after a press starts or stops waiting.
+	onChange func()
+}
+
+func (s *confirmationStore) changed() {
+	if s.onChange != nil {
+		s.onChange()
+	}
 }
 
 // add records c unless its session already has a press waiting, which it
 // returns instead.
 func (s *confirmationStore) add(c *powerConfirmation, now time.Time) (agent.PowerConfirmation, bool) {
+	defer s.changed()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pruneLocked(now)
@@ -150,6 +159,7 @@ func (s *confirmationStore) pending() []agent.PowerConfirmation {
 // claim takes a pending confirmation for the one person who confirms it: it
 // moves to pressing, so a second confirmation finds it no longer pending.
 func (s *confirmationStore) claim(id, by string) (*powerConfirmation, agent.PowerConfirmation, bool) {
+	defer s.changed()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	item, ok := s.items[id]
@@ -171,6 +181,7 @@ func (s *confirmationStore) claim(id, by string) (*powerConfirmation, agent.Powe
 // end moves a confirmation that is in one of the from states to state, and
 // wakes whoever waits for it. It reports whether it did.
 func (s *confirmationStore) end(id, state, message, by string, now time.Time, from ...string) (agent.PowerConfirmation, bool) {
+	defer s.changed()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	item, ok := s.items[id]
@@ -387,10 +398,21 @@ func (s *Service) pressConfirmed(c *powerConfirmation) (state, message string) {
 	return confirmationPressed, ""
 }
 
+// OnPowerConfirmations calls fn whenever the list PendingPowerConfirmations
+// returns may have changed. The router sets it before the server answers.
+func (s *Service) OnPowerConfirmations(fn func()) {
+	s.confirmations.onChange = fn
+}
+
+// PendingPowerConfirmations lists the presses that wait for a person.
+func (s *Service) PendingPowerConfirmations() []agent.PowerConfirmation {
+	return s.confirmations.pending()
+}
+
 // ListPowerConfirmations answers the presses that wait for a person.
 func (s *Service) ListPowerConfirmations(c *gin.Context) {
 	var rsp proto.Response
-	rsp.OkRspWithData(c, s.confirmations.pending())
+	rsp.OkRspWithData(c, s.PendingPowerConfirmations())
 }
 
 // ConfirmPowerConfirmation presses for a pending confirmation, once. The

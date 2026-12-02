@@ -252,19 +252,26 @@ func (s *Service) GetCdRom(c *gin.Context) {
 func (s *Service) GetDrives(c *gin.Context) {
 	var rsp proto.Response
 
-	if hidOnly() {
-		rsp.OkRspWithData(c, &proto.GetDrivesRsp{Drives: []proto.DriveInfo{}})
-		return
-	}
-
-	drives, err := listDrives()
+	drives, err := ReadDrives()
 	if err != nil {
 		log.Errorf("read drives failed: %s", err)
 		rsp.ErrRsp(c, -2, "read drives failed")
 		return
 	}
 
-	rsp.OkRspWithData(c, &proto.GetDrivesRsp{Drives: drives})
+	rsp.OkRspWithData(c, drives)
+}
+
+// ReadDrives lists the virtual drives. There are none in HID-only mode.
+func ReadDrives() (*proto.GetDrivesRsp, error) {
+	if hidOnly() {
+		return &proto.GetDrivesRsp{Drives: []proto.DriveInfo{}}, nil
+	}
+	drives, err := listDrives()
+	if err != nil {
+		return nil, err
+	}
+	return &proto.GetDrivesRsp{Drives: drives}, nil
 }
 
 func (s *Service) InsertDrive(c *gin.Context) {

@@ -48,6 +48,9 @@ func (s *Service) Connect(c *gin.Context) {
 	}()
 
 	client := NewClient(ws)
+	principal, _ := middleware.CurrentPrincipal(c)
+	client.states = newStateSubscriber(states, principal, client.Write)
+	defer client.states.Close()
 
 	manager := GetManager()
 	manager.AddClient(ws, client)

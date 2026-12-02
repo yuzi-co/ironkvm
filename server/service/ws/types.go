@@ -40,6 +40,8 @@ type Client struct {
 	inputClosed  bool
 	holds        *holdWatch
 	lastAbsolute []byte
+	// states is the pushed states this page asked for.
+	states *stateSubscriber
 }
 
 type Message struct {

@@ -48,6 +48,16 @@ func (s *Service) SetGpio(c *gin.Context) {
 func (s *Service) GetGpio(c *gin.Context) {
 	var rsp proto.Response
 
+	data, err := ReadGpio()
+	if err != nil {
+		rsp.ErrRsp(c, -2, err.Error())
+		return
+	}
+	rsp.OkRspWithData(c, data)
+}
+
+// ReadGpio reads the host's front panel LEDs.
+func ReadGpio() (*proto.GetGpioRsp, error) {
 	conf := config.GetInstance().Hardware
 
 	// An LED that is not wired reads "off" whatever the host does, so it is
@@ -58,8 +68,7 @@ func (s *Service) GetGpio(c *gin.Context) {
 	if connected {
 		pwr, err = PowerLED()
 		if err != nil {
-			rsp.ErrRsp(c, -2, fmt.Sprintf("failed to read power led: %s", err))
-			return
+			return nil, fmt.Errorf("failed to read power led: %w", err)
 		}
 	}
 
@@ -68,18 +77,16 @@ func (s *Service) GetGpio(c *gin.Context) {
 	if hasHDD {
 		hdd, err = readGpio(conf.GPIOHDDLed)
 		if err != nil {
-			rsp.ErrRsp(c, -2, fmt.Sprintf("failed to read hdd led: %s", err))
-			return
+			return nil, fmt.Errorf("failed to read hdd led: %w", err)
 		}
 	}
 
-	data := &proto.GetGpioRsp{
+	return &proto.GetGpioRsp{
 		PWR:          pwr,
 		HDD:          hdd,
 		HasHDD:       hasHDD,
 		LEDConnected: connected,
-	}
-	rsp.OkRspWithData(c, data)
+	}, nil
 }
 
 // hasHDDLed reports whether the board has an HDD LED input. Only the alpha
