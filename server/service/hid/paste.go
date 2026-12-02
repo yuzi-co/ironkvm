@@ -11,6 +11,7 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/service/agent"
 	"NanoKVM-Server/service/inputcontrol"
 )
 
@@ -201,7 +202,7 @@ func (s *Service) newPasteTyper() *manualTyper {
 }
 
 func (t *manualTyper) typeStep(ctx context.Context, strokes []Char, delay time.Duration) error {
-	reservation, err := t.session.Reserve(ctx, inputcontrol.ManualKeyboard, false, nil)
+	reservation, err := t.session.Reserve(ctx, inputcontrol.ManualKeyboard, false, agent.AllowsManualInput)
 	if err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			return cause
