@@ -57,7 +57,7 @@ export const Audit = () => {
     api
       .getAuditSettings()
       .then((rsp) => {
-        if (rsp.code === 0) setSettings(rsp.data as AuditSettings);
+        if (rsp.code === 0) setSettings(rsp.data);
       })
       .catch(() => {});
   }, []);
@@ -96,7 +96,7 @@ export const Audit = () => {
       .setAuditSyslog(syslog)
       .then((rsp) => {
         if (rsp.code !== 0) throw rsp;
-        setSettings(rsp.data as AuditSettings);
+        setSettings(rsp.data);
       })
       .catch((err) => messageApi.error(describeFailure(err, t('settings.audit.saveFailed'))));
   }

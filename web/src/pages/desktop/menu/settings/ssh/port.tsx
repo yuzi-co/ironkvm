@@ -3,10 +3,9 @@ import { Button, InputNumber, Popconfirm } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 
 import { isPortChange } from './command.ts';
-import { report } from './report.ts';
 
 type PortRowProps = {
   port: number;
@@ -26,26 +25,19 @@ export const PortRow = ({ port, onChange }: PortRowProps) => {
   async function save() {
     if (!isPortChange(draft, port)) return;
     setIsSaving(true);
-    try {
-      const rsp = await api.setSSHPort(draft);
-      const ok = report(
-        rsp,
-        {
-          [-2]: t('settings.ssh.portInvalid'),
-          [-3]: t('settings.ssh.portReserved'),
-          [-4]: t('settings.ssh.portInUse'),
-          [-5]: t('settings.ssh.portNotHonoured'),
-          [-6]: t('settings.ssh.reloadFailed')
-        },
-        t('settings.ssh.portChanged', { port: draft })
-      );
-      if (ok) setDraft(null);
-    } catch (err) {
-      showFailure(err);
-    } finally {
-      await onChange();
-      setIsSaving(false);
-    }
+    const rsp = await run(api.setSSHPort(draft), {
+      success: t('settings.ssh.portChanged', { port: draft }),
+      known: {
+        [-2]: t('settings.ssh.portInvalid'),
+        [-3]: t('settings.ssh.portReserved'),
+        [-4]: t('settings.ssh.portInUse'),
+        [-5]: t('settings.ssh.portNotHonoured'),
+        [-6]: t('settings.ssh.reloadFailed')
+      }
+    });
+    if (rsp) setDraft(null);
+    await onChange();
+    setIsSaving(false);
   }
 
   return (

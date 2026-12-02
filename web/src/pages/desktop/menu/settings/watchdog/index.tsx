@@ -22,7 +22,7 @@ import type {
   WatchdogState,
   WatchdogStatus
 } from '@/api/watchdog.ts';
-import { describeFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 import { usePolledState } from '@/hooks/usePolledState.ts';
 
 import { PowerLedSetting } from '../../power/power-led-setting.tsx';
@@ -75,11 +75,8 @@ export const Watchdog = () => {
     data: state,
     isStale,
     refresh: getState
-  } = usePolledState<WatchdogState>(api.getWatchdogState, statePollMs);
-  const { settings, draft, edited, isDirty, isSaving, update, save } = useSettingsForm<
-    WatchdogSettings,
-    WatchdogSettings
-  >({
+  } = usePolledState(api.getWatchdogState, statePollMs);
+  const { settings, draft, edited, isDirty, isSaving, update, save } = useSettingsForm({
     load: api.getWatchdogSettings,
     draftOf: (s) => s,
     clean,
@@ -92,16 +89,11 @@ export const Watchdog = () => {
 
   // getLog clears the loading flag; refreshLog is what sets it.
   const getLog = useCallback(() => {
-    api
-      .getWatchdogLog()
+    run(api.getWatchdogLog(), { fallback: t('settings.watchdog.failed') })
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(t('settings.watchdog.failed'));
-          return;
-        }
+        if (!rsp) return;
         setEntries(rsp.data || []);
       })
-      .catch((err) => message.error(describeFailure(err, t('settings.watchdog.failed'))))
       .finally(() => setIsLoadingLog(false));
   }, [t]);
 

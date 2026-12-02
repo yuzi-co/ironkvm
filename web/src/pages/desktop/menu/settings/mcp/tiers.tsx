@@ -25,7 +25,7 @@ export const CapabilityTiers = () => {
       .getAgentTiers()
       .then((rsp) => {
         if (rsp.code !== 0) throw rsp;
-        setTiers(rsp.data as AgentTiers);
+        setTiers(rsp.data);
       })
       .catch((err) => setError(describeFailure(err, t('settings.mcp.tiers.loadFailed'))));
   }, [t]);
@@ -42,7 +42,7 @@ export const CapabilityTiers = () => {
     try {
       const rsp = await api.setAgentTiers(next.mcp, next.agent);
       if (rsp.code !== 0) throw rsp;
-      setTiers(rsp.data as AgentTiers);
+      setTiers(rsp.data);
     } catch (err) {
       setError(describeFailure(err, t('settings.mcp.tiers.saveFailed')));
     } finally {

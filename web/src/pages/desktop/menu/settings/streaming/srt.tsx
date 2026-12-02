@@ -36,10 +36,7 @@ function draftOf(settings: SrtSettings): Draft {
 // their link.
 export const Srt = () => {
   const { t } = useTranslation();
-  const { settings, draft, isDirty, isSaving, isStale, update, save } = useSettingsForm<
-    SrtSettings,
-    Draft
-  >({
+  const { settings, draft, isDirty, isSaving, isStale, update, save } = useSettingsForm({
     load: api.getSrtSettings,
     draftOf,
     failed: t('settings.srt.failed'),

@@ -3,7 +3,7 @@ import { Alert, Divider, message, Switch } from 'antd';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { describeFailure, showFailure, showResult } from '@/lib/feedback.ts';
+import { describeFailure, run } from '@/lib/feedback.ts';
 
 import { StatusTag } from '../components/status-tag.tsx';
 import { AuthorizedKeys } from './authorized-keys.tsx';
@@ -58,16 +58,11 @@ export const Ssh = () => {
 
   async function toggle(enable: boolean) {
     setIsSwitching(true);
-    try {
-      const rsp = enable ? await api.enableSSH() : await api.disableSSH();
-      const success = t(enable ? 'feedback.enabled' : 'feedback.disabled', { name: 'SSH' });
-      showResult(rsp, { success });
-    } catch (err) {
-      showFailure(err);
-    } finally {
-      await loadState();
-      setIsSwitching(false);
-    }
+    await run(enable ? api.enableSSH() : api.disableSSH(), {
+      success: t(enable ? 'feedback.enabled' : 'feedback.disabled', { name: 'SSH' })
+    });
+    await loadState();
+    setIsSwitching(false);
   }
 
   const rootWarning =

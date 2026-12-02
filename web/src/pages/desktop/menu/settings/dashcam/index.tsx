@@ -1,10 +1,10 @@
-import { Alert, Button, Checkbox, Divider, InputNumber, message, Popconfirm, Switch } from 'antd';
+import { Alert, Button, Checkbox, Divider, InputNumber, Popconfirm, Switch } from 'antd';
 import { DownloadIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/dashcam.ts';
-import type { DashcamClip, DashcamSettings, DashcamState } from '@/api/dashcam.ts';
-import { describeFailure } from '@/lib/feedback.ts';
+import type { DashcamSettings } from '@/api/dashcam.ts';
+import { run } from '@/lib/feedback.ts';
 import { usePolledState } from '@/hooks/usePolledState.ts';
 
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
@@ -21,8 +21,8 @@ const pollMs = 5 * 1000;
 // clip, and the clips on the board with download and delete.
 export const Dashcam = () => {
   const { t } = useTranslation();
-  const state = usePolledState<DashcamState>(api.getDashcamState, pollMs);
-  const clips = usePolledState<DashcamClip[]>(api.getDashcamClips, pollMs);
+  const state = usePolledState(api.getDashcamState, pollMs);
+  const clips = usePolledState(api.getDashcamClips, pollMs);
 
   const isStale = state.isStale || clips.isStale;
 
@@ -31,10 +31,7 @@ export const Dashcam = () => {
     clips.refresh();
   }
 
-  const { settings, draft, isDirty, isSaving, update, save } = useSettingsForm<
-    DashcamSettings,
-    DashcamSettings
-  >({
+  const { settings, draft, isDirty, isSaving, update, save } = useSettingsForm({
     load: api.getDashcamSettings,
     draftOf: (s) => s,
     failed: t('settings.dashcam.failed'),
@@ -50,17 +47,13 @@ export const Dashcam = () => {
   }
 
   function remove(name: string) {
-    api
-      .deleteDashcamClip(name)
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.dashcam.deleteFailed')));
-          return;
-        }
-        message.success(t('settings.dashcam.deleted'));
-        refresh();
-      })
-      .catch((err) => message.error(describeFailure(err, t('settings.dashcam.deleteFailed'))));
+    run(api.deleteDashcamClip(name), {
+      success: t('settings.dashcam.deleted'),
+      fallback: t('settings.dashcam.deleteFailed')
+    }).then((rsp) => {
+      if (!rsp) return;
+      refresh();
+    });
   }
 
   const problem = draft ? settingsProblem(draft) : null;

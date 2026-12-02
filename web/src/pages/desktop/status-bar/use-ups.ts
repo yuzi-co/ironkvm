@@ -24,7 +24,7 @@ export function useUps(): NutState | null {
     const read = () => {
       getNutState()
         .then((rsp) => {
-          if (alive && rsp.code === 0 && rsp.data) setState(rsp.data as NutState);
+          if (alive && rsp.code === 0 && rsp.data) setState(rsp.data);
         })
         .catch(() => {
           // The next poll tries again. The bar keeps the last state meanwhile.

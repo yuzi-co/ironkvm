@@ -40,7 +40,7 @@ export type RtspSettingsRequest = {
 };
 
 export function getRtspSettings() {
-  return http.get('/api/stream/rtsp');
+  return http.get<RtspSettings>('/api/stream/rtsp');
 }
 
 export function setRtspSettings(settings: RtspSettingsRequest) {
@@ -80,7 +80,7 @@ export type SrtSettingsRequest = {
 };
 
 export function getSrtSettings() {
-  return http.get('/api/stream/srt');
+  return http.get<SrtSettings>('/api/stream/srt');
 }
 
 export function setSrtSettings(settings: SrtSettingsRequest) {

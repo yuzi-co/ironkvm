@@ -4,7 +4,7 @@ import { ScreenShareOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 
 // The drive current for the panel, as SSD1306 command 0x81 takes it.
 //
@@ -26,24 +26,18 @@ export const Oled = () => {
   const [isBrightnessSupported, setIsBrightnessSupported] = useState(false);
 
   useEffect(() => {
-    api
-      .getOLED()
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          showFailure(rsp);
-          return;
-        }
+    run(api.getOLED()).then((rsp) => {
+      if (!rsp) return;
 
-        if (!rsp.data.exist) {
-          return;
-        }
+      if (!rsp.data.exist) {
+        return;
+      }
 
-        setIsOLEDExist(true);
-        setSleep(rsp.data.sleep.toString());
-        setBrightness(rsp.data.brightness.toString());
-        setIsBrightnessSupported(rsp.data.brightnessSupported);
-      })
-      .catch((err) => showFailure(err));
+      setIsOLEDExist(true);
+      setSleep(rsp.data.sleep.toString());
+      setBrightness(rsp.data.brightness.toString());
+      setIsBrightnessSupported(rsp.data.brightnessSupported);
+    });
   }, []);
 
   const sleepOptions = [0, 15, 30, 60, 180, 300, 600, 1800, 3600].map((duration) => ({
@@ -60,14 +54,12 @@ export const Oled = () => {
     if (isSleepLoading) return;
     setIsSleepLoading(true);
 
-    api
-      .setOLED({ sleep: parseInt(value) })
+    run(api.setOLED({ sleep: parseInt(value) }), { success: t('feedback.saved') })
       .then((rsp) => {
-        if (!showResult(rsp, { success: t('feedback.saved') })) return;
+        if (!rsp) return;
 
         setSleep(value);
       })
-      .catch((err) => showFailure(err))
       .finally(() => {
         setIsSleepLoading(false);
       });
@@ -77,14 +69,12 @@ export const Oled = () => {
     if (isBrightnessLoading) return;
     setIsBrightnessLoading(true);
 
-    api
-      .setOLED({ brightness: parseInt(value) })
+    run(api.setOLED({ brightness: parseInt(value) }), { success: t('feedback.saved') })
       .then((rsp) => {
-        if (!showResult(rsp, { success: t('feedback.saved') })) return;
+        if (!rsp) return;
 
         setBrightness(value);
       })
-      .catch((err) => showFailure(err))
       .finally(() => {
         setIsBrightnessLoading(false);
       });

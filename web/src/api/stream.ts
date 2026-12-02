@@ -19,7 +19,7 @@ export type StreamInfo = {
 };
 
 export function getStreamInfo() {
-  return http.get('/api/stream/info');
+  return http.get<StreamInfo>('/api/stream/info');
 }
 
 // read the board-wide frame detect setting

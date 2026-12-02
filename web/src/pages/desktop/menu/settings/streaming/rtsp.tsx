@@ -35,10 +35,7 @@ function draftOf(settings: RtspSettings): Draft {
 // connected.
 export const Rtsp = () => {
   const { t } = useTranslation();
-  const { settings, draft, isDirty, isSaving, isStale, update, save } = useSettingsForm<
-    RtspSettings,
-    Draft
-  >({
+  const { settings, draft, isDirty, isSaving, isStale, update, save } = useSettingsForm({
     load: api.getRtspSettings,
     draftOf,
     failed: t('settings.rtsp.failed'),

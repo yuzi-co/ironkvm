@@ -1,16 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Divider, Input, InputNumber, message, Modal, Select, Switch, Tag } from 'antd';
+import { Button, Divider, Input, InputNumber, Modal, Select, Switch, Tag } from 'antd';
 import { DownloadIcon, PauseIcon, PlayIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/hostlog.ts';
-import type {
-  HostLogEntry,
-  HostLogListenerState,
-  HostLogSettings,
-  HostLogState
-} from '@/api/hostlog.ts';
-import { describeFailure } from '@/lib/feedback.ts';
+import type { HostLogEntry, HostLogListenerState, HostLogSettings } from '@/api/hostlog.ts';
+import { run } from '@/lib/feedback.ts';
 import {
   mergeEntries,
   parseFrame,
@@ -72,11 +67,8 @@ export const HostLog = () => {
     data: state,
     isStale,
     refresh: getState
-  } = usePolledState<HostLogState>(api.getHostLogState, statePollMs);
-  const { settings, draft, edited, isDirty, isSaving, update, save } = useSettingsForm<
-    HostLogSettings,
-    Draft
-  >({
+  } = usePolledState(api.getHostLogState, statePollMs);
+  const { settings, draft, edited, isDirty, isSaving, update, save } = useSettingsForm({
     load: api.getHostLogSettings,
     draftOf,
     clean: (typed) => draftOf(settingsOf(typed)),
@@ -282,17 +274,11 @@ export const HostLog = () => {
               okButtonProps: { danger: true },
               cancelText: t('settings.hostLog.cancel'),
               onOk: () =>
-                api
-                  .clearHostLog()
-                  .then((rsp) => {
-                    if (rsp.code !== 0) {
-                      message.error(describeFailure(rsp, t('settings.hostLog.failed')));
-                      return;
-                    }
-                    getState();
-                    window.dispatchEvent(new Event('hostlog-cleared'));
-                  })
-                  .catch((err) => message.error(describeFailure(err, t('settings.hostLog.failed'))))
+                run(api.clearHostLog(), { fallback: t('settings.hostLog.failed') }).then((rsp) => {
+                  if (!rsp) return;
+                  getState();
+                  window.dispatchEvent(new Event('hostlog-cleared'));
+                })
             })
           }
         />

@@ -54,15 +54,8 @@ function clean(draft: Draft): Draft {
 // now, and the last things the client did.
 export const Nut = () => {
   const { t } = useTranslation();
-  const {
-    data: state,
-    isStale,
-    refresh: getState
-  } = usePolledState<NutState>(api.getNutState, statePollMs);
-  const { settings, draft, edited, isDirty, isSaving, update, save } = useSettingsForm<
-    NutSettings,
-    Draft
-  >({
+  const { data: state, isStale, refresh: getState } = usePolledState(api.getNutState, statePollMs);
+  const { settings, draft, edited, isDirty, isSaving, update, save } = useSettingsForm({
     load: api.getNutSettings,
     draftOf,
     clean,
@@ -82,7 +75,7 @@ export const Nut = () => {
       next: { ...next, passwordSet: passwordNow },
       keep,
       // The server refuses to enable the client without the power LED.
-      refusals: { [-3]: t('settings.nut.needsLed') }
+      known: { [-3]: t('settings.nut.needsLed') }
     });
   }
 

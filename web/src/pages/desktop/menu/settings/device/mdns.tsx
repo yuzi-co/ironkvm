@@ -4,7 +4,7 @@ import { CircleHelpIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 
 export const Mdns = () => {
   const { t } = useTranslation();
@@ -34,15 +34,11 @@ export const Mdns = () => {
     setIsLoading(true);
 
     const enable = !isEnabled;
-    try {
-      const rsp = enable ? await api.enableMdns() : await api.disableMdns();
-      const success = t(enable ? 'feedback.enabled' : 'feedback.disabled', { name: 'mDNS' });
-      if (showResult(rsp, { success })) setIsEnabled(enable);
-    } catch (err) {
-      showFailure(err);
-    } finally {
-      setIsLoading(false);
-    }
+    const rsp = await run(enable ? api.enableMdns() : api.disableMdns(), {
+      success: t(enable ? 'feedback.enabled' : 'feedback.disabled', { name: 'mDNS' })
+    });
+    if (rsp) setIsEnabled(enable);
+    setIsLoading(false);
   }
 
   return (

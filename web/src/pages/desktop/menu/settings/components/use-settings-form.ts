@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { message } from 'antd';
 
 import { showFailure, showResult } from '@/lib/feedback.ts';
 import type { Reply } from '@/lib/http.ts';
@@ -33,7 +32,7 @@ type SaveOptions<S, D> = {
   // its edits; without keep, the whole draft becomes what was saved.
   keep?: (keyof D)[];
   // What to say for a code of this request, in place of the server's reason.
-  refusals?: Record<number, string>;
+  known?: Record<number, string>;
 };
 
 // useSettingsForm holds the settings of a page as the server has them and the
@@ -68,7 +67,7 @@ export function useSettingsForm<S, D extends object>(options: Options<S, D>) {
   }, [reload, pollMs]);
 
   // save answers whether the request succeeded, and reports it either way.
-  async function save(request: Promise<Reply>, { next, keep, refusals }: SaveOptions<S, D> = {}) {
+  async function save(request: Promise<Reply>, { next, keep, known }: SaveOptions<S, D> = {}) {
     setIsSaving(true);
     try {
       const rsp = await request;
@@ -77,12 +76,7 @@ export function useSettingsForm<S, D extends object>(options: Options<S, D>) {
       } else if (rsp.code === 0) {
         accept(next ?? rsp.data, keep);
       }
-      const refusal = refusals?.[rsp.code];
-      if (refusal) {
-        message.error(refusal);
-        return false;
-      }
-      if (!showResult(rsp, { success: options.saved, fallback: failed })) return false;
+      if (!showResult(rsp, { success: options.saved, fallback: failed, known })) return false;
       options.onSaved?.();
       return true;
     } catch (err) {

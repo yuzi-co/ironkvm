@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/dashcam.ts';
 import type { DashcamPending, DashcamState } from '@/api/dashcam.ts';
-import { describeFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 import { useCan } from '@/hooks/useCan.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
 
@@ -44,32 +44,22 @@ export const DashcamSave = () => {
   async function save() {
     if (isSaving) return;
     setIsSaving(true);
-    try {
-      const rsp = await api.saveDashcamClip();
-      if (rsp.code === 0) {
-        const pending: DashcamPending = rsp.data;
-        message.success(
-          pending.joined
-            ? t('screen.dashcam.joined')
-            : t('screen.dashcam.saving', { seconds: secondsUntil(pending) })
-        );
-        return;
+    const rsp = await run(api.saveDashcamClip(), {
+      fallback: t('screen.dashcam.failed'),
+      known: {
+        [api.DASHCAM_EMPTY]: t('screen.dashcam.empty'),
+        [api.DASHCAM_TOO_SOON]: t('screen.dashcam.tooSoon')
       }
-      switch (rsp.code) {
-        case api.DASHCAM_EMPTY:
-          message.error(t('screen.dashcam.empty'));
-          break;
-        case api.DASHCAM_TOO_SOON:
-          message.error(t('screen.dashcam.tooSoon'));
-          break;
-        default:
-          message.error(describeFailure(rsp, t('screen.dashcam.failed')));
-      }
-    } catch (err) {
-      message.error(describeFailure(err, t('screen.dashcam.failed')));
-    } finally {
-      setIsSaving(false);
+    });
+    if (rsp) {
+      const pending: DashcamPending = rsp.data;
+      message.success(
+        pending.joined
+          ? t('screen.dashcam.joined')
+          : t('screen.dashcam.saving', { seconds: secondsUntil(pending) })
+      );
     }
+    setIsSaving(false);
   }
 
   return (

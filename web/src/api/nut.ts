@@ -64,7 +64,7 @@ export type NutState = {
 };
 
 export function getNutSettings() {
-  return http.get('/api/nut/settings');
+  return http.get<NutSettings>('/api/nut/settings');
 }
 
 export function setNutSettings(settings: NutSettingsRequest) {
@@ -72,5 +72,5 @@ export function setNutSettings(settings: NutSettingsRequest) {
 }
 
 export function getNutState() {
-  return http.get('/api/nut/state');
+  return http.get<NutState>('/api/nut/state');
 }

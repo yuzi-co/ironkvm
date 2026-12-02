@@ -5,8 +5,9 @@ import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/slot.ts';
 import type { InstallProgress, SlotImage, SlotInfo, SlotName, SlotStatus } from '@/api/slot.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run, showFailure } from '@/lib/feedback.ts';
 import { formatBytes } from '@/lib/health.ts';
+import type { Reply } from '@/lib/http.ts';
 import { rebootAndReload } from '@/lib/reboot.ts';
 import {
   armedTrial,
@@ -67,7 +68,7 @@ const SlotsSection = ({ disabled }: { disabled: boolean }) => {
           return;
         }
         setLoadError('');
-        setStatus(rsp.data as SlotStatus);
+        setStatus(rsp.data);
       })
       .catch(() => setLoadError(t('settings.update.slots.loadFailed')));
   });
@@ -76,7 +77,7 @@ const SlotsSection = ({ disabled }: { disabled: boolean }) => {
     api
       .getSlotImages()
       .then((rsp) => {
-        if (rsp.code === 0) setImages((rsp.data as SlotImage[]) ?? []);
+        if (rsp.code === 0) setImages(rsp.data ?? []);
       })
       .catch(() => {});
   });
@@ -89,7 +90,7 @@ const SlotsSection = ({ disabled }: { disabled: boolean }) => {
       .getInstallProgress()
       .then((rsp) => {
         if (rsp.code !== 0) return;
-        const p = rsp.data as InstallProgress;
+        const p = rsp.data;
         if (wasRunning.current && !p.running) loadStatus();
         wasRunning.current = p.running;
         setProgress(p);
@@ -128,29 +129,30 @@ const SlotsSection = ({ disabled }: { disabled: boolean }) => {
     const req: api.InstallRequest = { slot: target, force };
     if (source === 'url') req.url = url.trim();
     else req.file = file;
-    api
-      .installSlot(req)
+    run(api.installSlot(req))
       .then((rsp) => {
-        if (!showResult(rsp)) return;
+        if (!rsp) return;
         // An install can end before the first answer about it, so the end
         // is looked for from here and not from the first answer that runs.
         wasRunning.current = true;
         loadProgress();
       })
-      .catch((err) => showFailure(err))
       .finally(() => setBusy(''));
   }
 
   // Each decision answers with the status after it.
-  function decide(kind: 'try' | 'confirm' | 'revert', run: () => Promise<any>, success: string) {
+  function decide(
+    kind: 'try' | 'confirm' | 'revert',
+    request: () => Promise<Reply>,
+    success: string
+  ) {
     setBusy(kind);
-    run()
+    run(request(), { success })
       .then((rsp) => {
-        if (!showResult(rsp, { success })) return;
-        if (rsp.data) setStatus(rsp.data as SlotStatus);
+        if (!rsp) return;
+        if (rsp.data) setStatus(rsp.data);
         else loadStatus();
       })
-      .catch((err) => showFailure(err))
       .finally(() => setBusy(''));
   }
 

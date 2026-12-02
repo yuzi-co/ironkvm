@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Button, Input, Modal, Popconfirm, message as toast } from 'antd';
+import { Button, Input, Modal, Popconfirm } from 'antd';
 import { LockIcon, WifiIcon, WifiPenIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/network.ts';
-import { describeFailure, showFailure } from '@/lib/feedback.ts';
+import { describeFailure, run } from '@/lib/feedback.ts';
 import { wifiCredentialsError } from '@/lib/wifi.ts';
 
 export const Wifi = () => {
@@ -83,20 +83,9 @@ export const Wifi = () => {
 
     setStatus('disconnecting');
 
-    try {
-      const rsp = await api.disconnectWifi();
-      if (rsp.code !== 0) {
-        showFailure(rsp);
-        return;
-      }
-
-      setConnectedWifi('');
-      toast.success(t('settings.network.wifi.disconnected'));
-    } catch (err) {
-      showFailure(err);
-    } finally {
-      setStatus('');
-    }
+    const success = t('settings.network.wifi.disconnected');
+    if (await run(api.disconnectWifi(), { success })) setConnectedWifi('');
+    setStatus('');
   }
 
   function openModal() {

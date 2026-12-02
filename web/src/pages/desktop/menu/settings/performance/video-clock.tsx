@@ -4,7 +4,7 @@ import { CircleHelpIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 
 type Rates = { codec: number; vpss: number; bus: number };
 
@@ -62,18 +62,12 @@ export const VideoClock = () => {
     if (isLoading) return;
     setIsLoading(true);
 
-    api
-      .setVideoClock(value)
-      .then((rsp) => {
-        if (rsp.code !== 0) showFailure(rsp);
-      })
-      .catch((err) => showFailure(err))
-      .finally(() => {
-        // The kernel applies it at once when the video is idle, so the rates
-        // read back may already be the new ones.
-        setIsLoading(false);
-        getVideoClock();
-      });
+    run(api.setVideoClock(value)).finally(() => {
+      // The kernel applies it at once when the video is idle, so the rates
+      // read back may already be the new ones.
+      setIsLoading(false);
+      getVideoClock();
+    });
   }
 
   const options = (state?.options ?? []).map((o) => ({

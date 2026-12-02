@@ -5,7 +5,7 @@ import { CircleIcon, ListVideoIcon, PencilIcon, PlayIcon, Trash2Icon } from 'luc
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/sequence.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run, showFailure } from '@/lib/feedback.ts';
 import type { Macro } from '@/lib/macro.ts';
 import {
   macroDraftAtom,
@@ -80,16 +80,10 @@ export const Macros = () => {
   }
 
   function remove(macro: Macro) {
-    api
-      .deleteMacro(macro.id)
-      .then((rsp) => {
-        if (rsp.code !== 0) {
-          showFailure(rsp);
-          return;
-        }
-        setVersion((v) => v + 1);
-      })
-      .catch((err) => showFailure(err));
+    run(api.deleteMacro(macro.id)).then((rsp) => {
+      if (!rsp) return;
+      setVersion((v) => v + 1);
+    });
   }
 
   function record() {

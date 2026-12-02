@@ -57,18 +57,18 @@ export type NotifyState = {
 };
 
 export function getNotifySettings() {
-  return http.get('/api/notify/settings');
+  return http.get<NotifySettings>('/api/notify/settings');
 }
 
 export function setNotifySettings(settings: NotifySave) {
-  return http.post('/api/notify/settings', settings);
+  return http.post<NotifySettings>('/api/notify/settings', settings);
 }
 
 export function getNotifyState() {
-  return http.get('/api/notify/state');
+  return http.get<NotifyState>('/api/notify/state');
 }
 
 // channel '' tests every channel that is set up.
 export function sendNotifyTest(channel: NotifyChannel | '') {
-  return http.post('/api/notify/test', { channel });
+  return http.post<Record<string, string>>('/api/notify/test', { channel });
 }

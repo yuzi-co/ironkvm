@@ -50,7 +50,7 @@ class Http {
     );
   }
 
-  public get(url: string, params?: any): Promise<Reply> {
+  public get<T = any>(url: string, params?: any): Promise<Reply<T>> {
     return this.instance.request({
       method: 'get',
       url,
@@ -58,7 +58,7 @@ class Http {
     });
   }
 
-  public post(url: string, data?: any, config?: AxiosRequestConfig): Promise<Reply> {
+  public post<T = any>(url: string, data?: any, config?: AxiosRequestConfig): Promise<Reply<T>> {
     return this.instance.request({
       method: 'post',
       url,
@@ -67,7 +67,7 @@ class Http {
     });
   }
 
-  public delete(url: string, data?: any): Promise<Reply> {
+  public delete<T = any>(url: string, data?: any): Promise<Reply<T>> {
     return this.instance.request({
       method: 'delete',
       url,

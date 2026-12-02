@@ -77,10 +77,10 @@ export function getPreviewUpdates() {
 
 // get custom update server configuration
 export function getUpdateServer() {
-  return http.get('/api/application/update-server');
+  return http.get<UpdateServerConfig>('/api/application/update-server');
 }
 
 // enable/disable custom update server
 export function setUpdateServer(config: UpdateServerConfig) {
-  return http.post('/api/application/update-server', config);
+  return http.post<UpdateServerConfig>('/api/application/update-server', config);
 }

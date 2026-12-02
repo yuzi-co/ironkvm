@@ -64,7 +64,7 @@ export const Syslog = () => {
           setError(rsp.msg || t('settings.network.syslog.loadFailed'));
           return;
         }
-        const data = rsp.data as SyslogState;
+        const data = rsp.data;
         setState(data);
         setInput(data.target);
       })
@@ -86,7 +86,7 @@ export const Syslog = () => {
         setError(rsp.msg || t('settings.network.syslog.saveFailed'));
         return;
       }
-      const data = rsp.data as SyslogState;
+      const data = rsp.data;
       setState(data);
       setInput(data.target);
     } catch (err) {
@@ -107,7 +107,7 @@ export const Syslog = () => {
         setError(rsp.msg || t('settings.network.syslog.testFailed'));
         return;
       }
-      setSent((rsp.data as { message: string }).message);
+      setSent(rsp.data.message);
     } catch (err) {
       setError(describeFailure(err, t('settings.network.syslog.testFailed')));
     } finally {

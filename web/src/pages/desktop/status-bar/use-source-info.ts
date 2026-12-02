@@ -25,7 +25,7 @@ export function useSourceInfo(): StreamInfo | null {
       if (missing) return;
       getStreamInfo()
         .then((rsp) => {
-          if (alive && rsp.code === 0 && rsp.data) setInfo(rsp.data as StreamInfo);
+          if (alive && rsp.code === 0 && rsp.data) setInfo(rsp.data);
         })
         .catch((error: { response?: { status?: number } }) => {
           // An older server has no such endpoint, and will not grow one

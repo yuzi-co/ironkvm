@@ -4,14 +4,8 @@ import { RefreshCwIcon, SendIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/notify.ts';
-import type {
-  NotifyChannel,
-  NotifyEventType,
-  NotifySave,
-  NotifySettings,
-  NotifyState
-} from '@/api/notify.ts';
-import { describeFailure } from '@/lib/feedback.ts';
+import type { NotifyChannel, NotifyEventType, NotifySave, NotifySettings } from '@/api/notify.ts';
+import { run } from '@/lib/feedback.ts';
 import { usePolledState } from '@/hooks/usePolledState.ts';
 
 import { StaleNote, StatusTag } from '../components/status-tag.tsx';
@@ -80,11 +74,8 @@ export const Notifications = () => {
     data: state,
     isStale,
     refresh: getState
-  } = usePolledState<NotifyState>(api.getNotifyState, statePollMs);
-  const { settings, draft, isDirty, isSaving, update, save } = useSettingsForm<
-    NotifySettings,
-    Draft
-  >({
+  } = usePolledState(api.getNotifyState, statePollMs);
+  const { settings, draft, isDirty, isSaving, update, save } = useSettingsForm({
     load: api.getNotifySettings,
     draftOf,
     failed: t('settings.notifications.failed'),
@@ -121,14 +112,10 @@ export const Notifications = () => {
 
   function sendTest(channel: NotifyChannel | '') {
     setTesting(channel === '' ? 'all' : channel);
-    api
-      .sendNotifyTest(channel)
+    run(api.sendNotifyTest(channel), { fallback: t('settings.notifications.testFailed') })
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          message.error(describeFailure(rsp, t('settings.notifications.testFailed')));
-          return;
-        }
-        const results = rsp.data as Record<string, string>;
+        if (!rsp) return;
+        const results = rsp.data;
         for (const [name, result] of Object.entries(results)) {
           if (result === 'ok') {
             message.success(
@@ -145,7 +132,6 @@ export const Notifications = () => {
         }
         getState();
       })
-      .catch((err) => message.error(describeFailure(err, t('settings.notifications.testFailed'))))
       .finally(() => setTesting(null));
   }
 

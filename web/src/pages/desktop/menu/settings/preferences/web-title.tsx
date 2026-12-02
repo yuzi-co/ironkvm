@@ -4,7 +4,7 @@ import { useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 import { webTitleAtom } from '@/jotai/settings.ts';
 
 export const WebTitle = () => {
@@ -39,14 +39,12 @@ export const WebTitle = () => {
     setIsLoading(true);
 
     const title = webTitle;
-    api
-      .setWebTitle(title)
+    run(api.setWebTitle(title), { success: t('feedback.saved') })
       .then((rsp) => {
-        if (showResult(rsp, { success: t('feedback.saved') })) {
+        if (rsp) {
           saved.current = title;
         }
       })
-      .catch((err) => showFailure(err))
       .finally(() => {
         setIsLoading(false);
       });

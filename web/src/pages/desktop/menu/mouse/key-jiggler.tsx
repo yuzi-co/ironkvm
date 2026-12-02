@@ -4,7 +4,7 @@ import { CheckIcon, KeyboardIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run, showFailure } from '@/lib/feedback.ts';
 import { keyJigglerKeyFrom, keyJigglerKeys, type KeyJigglerKey } from '@/lib/key-jiggler.ts';
 
 type KeyJigglerProps = {
@@ -61,14 +61,12 @@ export const KeyJiggler = ({ refreshKey }: KeyJigglerProps) => {
     if (isLoading) return;
     setIsSaving(true);
 
-    api
-      .setKeyJiggler(nextEnabled, nextKey)
+    run(api.setKeyJiggler(nextEnabled, nextKey))
       .then((rsp) => {
-        if (!showResult(rsp)) return;
+        if (!rsp) return;
         setEnabled(nextEnabled);
         setKey(nextKey);
       })
-      .catch((err) => showFailure(err))
       .finally(() => setIsSaving(false));
   }
 

@@ -15,7 +15,7 @@ export type RedfishSession = {
 };
 
 export function getRedfishSettings() {
-  return http.get('/api/redfish/settings');
+  return http.get<RedfishSettings>('/api/redfish/settings');
 }
 
 export function setRedfishEnabled(enabled: boolean) {
@@ -23,7 +23,7 @@ export function setRedfishEnabled(enabled: boolean) {
 }
 
 export function getRedfishSessions() {
-  return http.get('/api/redfish/sessions');
+  return http.get<RedfishSession[] | null>('/api/redfish/sessions');
 }
 
 export function endRedfishSession(id: string) {

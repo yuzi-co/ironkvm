@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/sequence.ts';
 import type { SequenceStatus } from '@/api/sequence.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 import { pollWhileVisible } from '@/lib/visible-poll.ts';
 import { macroDraftAtom, macroRecordingAtom, sequenceStatusAtom } from '@/jotai/sequence.ts';
 import { useServerFeature } from '@/hooks/useServerFeature.ts';
@@ -87,16 +87,11 @@ export const SequenceBanner = () => {
   function stop() {
     if (isStopping) return;
     setIsStopping(true);
-    api
-      .stopSequence()
+    run(api.stopSequence())
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          showFailure(rsp);
-          return;
-        }
+        if (!rsp) return;
         setStatus(rsp.data);
       })
-      .catch((err) => showFailure(err))
       .finally(() => setIsStopping(false));
   }
 

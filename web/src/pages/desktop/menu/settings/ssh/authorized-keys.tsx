@@ -4,11 +4,10 @@ import { Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vm.ts';
-import { showFailure } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 
 import { Section } from '../components/section.tsx';
 import { keyLabel } from './command.ts';
-import { report } from './report.ts';
 import type { SshKey } from './types.ts';
 
 type AuthorizedKeysProps = {
@@ -32,37 +31,27 @@ export const AuthorizedKeys = ({ keys, keysOnly, onChange }: AuthorizedKeysProps
     const key = draft.trim();
     if (!key) return;
     setIsAdding(true);
-    try {
-      const rsp = await api.addSSHKey(key);
-      const ok = report(
-        rsp,
-        {
-          [-2]: t('settings.ssh.invalidKey'),
-          [-3]: t('settings.ssh.keyOptions'),
-          [-4]: t('settings.ssh.duplicateKey')
-        },
-        t('settings.ssh.added')
-      );
-      if (ok) setDraft('');
-    } catch (err) {
-      showFailure(err);
-    } finally {
-      await onChange();
-      setIsAdding(false);
-    }
+    const rsp = await run(api.addSSHKey(key), {
+      success: t('settings.ssh.added'),
+      known: {
+        [-2]: t('settings.ssh.invalidKey'),
+        [-3]: t('settings.ssh.keyOptions'),
+        [-4]: t('settings.ssh.duplicateKey')
+      }
+    });
+    if (rsp) setDraft('');
+    await onChange();
+    setIsAdding(false);
   }
 
   async function remove(fingerprint: string) {
     setRemoving(fingerprint);
-    try {
-      const rsp = await api.deleteSSHKey(fingerprint);
-      report(rsp, { [-3]: t('settings.ssh.lastKey') }, t('settings.ssh.removed'));
-    } catch (err) {
-      showFailure(err);
-    } finally {
-      await onChange();
-      setRemoving('');
-    }
+    await run(api.deleteSSHKey(fingerprint), {
+      success: t('settings.ssh.removed'),
+      known: { [-3]: t('settings.ssh.lastKey') }
+    });
+    await onChange();
+    setRemoving('');
   }
 
   return (

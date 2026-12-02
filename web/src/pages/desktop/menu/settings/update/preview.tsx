@@ -4,7 +4,7 @@ import { CircleHelpIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/application.ts';
-import { showFailure, showResult } from '@/lib/feedback.ts';
+import { run } from '@/lib/feedback.ts';
 
 interface PreviewProps {
   checkForUpdates: () => void;
@@ -18,17 +18,12 @@ export const Preview = ({ checkForUpdates, disabled = false }: PreviewProps) => 
   const [isEnabled, setIsEnabled] = useState(false);
 
   useEffect(() => {
-    api
-      .getPreviewUpdates()
+    run(api.getPreviewUpdates())
       .then((rsp) => {
-        if (rsp.code !== 0) {
-          showFailure(rsp);
-          return;
-        }
+        if (!rsp) return;
 
         setIsEnabled(rsp.data.enabled);
       })
-      .catch((err) => showFailure(err))
       .finally(() => {
         setIsLoading(false);
       });
@@ -40,15 +35,13 @@ export const Preview = ({ checkForUpdates, disabled = false }: PreviewProps) => 
 
     const enable = !isEnabled;
 
-    api
-      .setPreviewUpdates(enable)
+    run(api.setPreviewUpdates(enable))
       .then((rsp) => {
-        if (!showResult(rsp)) return;
+        if (!rsp) return;
 
         setIsEnabled(enable);
         checkForUpdates();
       })
-      .catch((err) => showFailure(err))
       .finally(() => {
         setIsLoading(false);
       });

@@ -30,7 +30,7 @@ export const WebRTCForward = () => {
           setError(rsp.msg || t('settings.network.webrtc.loadFailed'));
           return;
         }
-        const data = rsp.data as WebRTCForwardState;
+        const data = rsp.data;
         setState(data);
         setPort(data.udpPort ? String(data.udpPort) : '');
         setAddress(data.publicAddress);

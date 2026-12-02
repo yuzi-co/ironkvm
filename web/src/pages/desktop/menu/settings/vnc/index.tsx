@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Alert, Button, Divider, Input, InputNumber, message, Modal, Switch, Tag } from 'antd';
+import { Alert, Button, Divider, Input, InputNumber, Modal, Switch, Tag } from 'antd';
 import { RefreshCwIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import * as api from '@/api/vnc.ts';
-import type { VncSettings, VncState } from '@/api/vnc.ts';
-import { describeFailure } from '@/lib/feedback.ts';
+import type { VncSettings } from '@/api/vnc.ts';
+import { run } from '@/lib/feedback.ts';
 import { getHostname } from '@/lib/service.ts';
 import { usePolledState } from '@/hooks/usePolledState.ts';
 
@@ -48,18 +48,14 @@ function formatTime(value?: string) {
 export const Vnc = () => {
   const { t } = useTranslation();
   const [modal, contextHolder] = Modal.useModal();
-  const { settings, draft, isDirty, isSaving, update, save } = useSettingsForm<VncSettings, Draft>({
+  const { settings, draft, isDirty, isSaving, update, save } = useSettingsForm({
     load: api.getVncSettings,
     draftOf,
     failed: t('settings.vnc.failed'),
     saved: t('settings.vnc.saved'),
     readBack: true
   });
-  const {
-    data: state,
-    isStale,
-    refresh: getState
-  } = usePolledState<VncState>(api.getVncState, statePollMs);
+  const { data: state, isStale, refresh: getState } = usePolledState(api.getVncState, statePollMs);
   const [isLoadingState, setIsLoadingState] = useState(false);
 
   function refreshState() {
@@ -108,16 +104,8 @@ export const Vnc = () => {
       okText: t('settings.vnc.okBtn'),
       cancelText: t('settings.vnc.cancelBtn'),
       onOk: async () => {
-        try {
-          const rsp = await api.disconnectVnc();
-          if (rsp.code !== 0) {
-            message.error(describeFailure(rsp, t('settings.vnc.failed')));
-          }
-        } catch (err) {
-          message.error(describeFailure(err, t('settings.vnc.failed')));
-        } finally {
-          getState();
-        }
+        await run(api.disconnectVnc(), { fallback: t('settings.vnc.failed') });
+        getState();
       }
     });
   }
