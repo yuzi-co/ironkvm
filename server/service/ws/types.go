@@ -33,7 +33,7 @@ type Client struct {
 	keyboardLedWorkers sync.WaitGroup
 	closeOnce          sync.Once
 	workers            sync.WaitGroup
-	hooks              *manualHooks
+	hooks              *hid.ManualQueue
 	// inputMutex serialises queueing between the read loop and the hold
 	// watch's release, and inputClosed stops both once Close has begun.
 	inputMutex   sync.Mutex

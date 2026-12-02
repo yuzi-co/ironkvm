@@ -30,10 +30,7 @@ const (
 	KeepaliveEvent
 )
 
-const (
-	manualPreemptTimeout   = 2 * time.Second
-	clientHeartbeatTimeout = 90 * time.Second
-)
+const clientHeartbeatTimeout = 90 * time.Second
 
 func NewClient(ws *websocket.Conn) *Client {
 	client := &Client{
@@ -217,40 +214,17 @@ func (c *Client) queueManualTouch(contacts []hid.TouchContact) {
 	c.queueManual(c.mouse, inputcontrol.ManualAbsoluteMouse, hid.QueuedReport{Touch: contacts}, held, true)
 }
 
-// allowManualInput is the reservation's mode check. It is a package function
-// rather than a literal at the call site so the per-event path plainly holds no
-// closure.
-func allowManualInput(mode controlmode.Mode) bool {
-	return mode != controlmode.ModePicoclaw || !agent.GetSessionLock().BlocksManualInput()
-}
-
-// manualHooks are the callbacks every queued report carries. They depend only
-// on the client, so they are built on the first event rather than per event.
-// Only the read loop queues input, so the lazy build needs no lock.
-type manualHooks struct {
-	execute            func(func() error) error
-	resetKeyboard      func()
-	resetRelativeMouse func()
-	resetAbsoluteMouse func()
-}
-
-func (c *Client) manualHooks() *manualHooks {
+// manualQueue is built on the first event. Only the read loop queues input, so
+// the lazy build needs no lock.
+func (c *Client) manualQueue() *hid.ManualQueue {
 	if c.hooks == nil {
-		manual := c.manual
-		c.hooks = &manualHooks{
-			execute:            manual.Execute,
-			resetKeyboard:      func() { manual.Reset(inputcontrol.ManualKeyboard) },
-			resetRelativeMouse: func() { manual.Reset(inputcontrol.ManualRelativeMouse) },
-			resetAbsoluteMouse: func() { manual.Reset(inputcontrol.ManualAbsoluteMouse) },
-		}
+		c.hooks = hid.NewManualQueue(c.manual)
 	}
 	return c.hooks
 }
 
 func (c *Client) queueManual(queue chan hid.QueuedReport, kind inputcontrol.ManualReportKind, queued hid.QueuedReport, held bool, startCooldown bool) {
-	// The timeout only bounds a wait for an MCP operation to yield; with none
-	// running, the reservation succeeds without building a timer.
-	reservation, err := c.manual.ReserveWithCooldownWithin(manualPreemptTimeout, kind, held, startCooldown, allowManualInput)
+	ok, err := c.manualQueue().Queue(queue, kind, queued, held, startCooldown, agent.AllowsManualInput)
 	if err != nil {
 		if errors.Is(err, inputcontrol.ErrManualInputBlocked) {
 			log.Debug("manual HID input dropped while PicoClaw session holds control")
@@ -259,14 +233,8 @@ func (c *Client) queueManual(queue chan hid.QueuedReport, kind inputcontrol.Manu
 		}
 		return
 	}
-
-	hooks := c.manualHooks()
-	queued.Execute = hooks.execute
-	queued.Complete = reservation.Complete
-	queued.ResetKeyboard = hooks.resetKeyboard
-	queued.ResetRelativeMouse = hooks.resetRelativeMouse
-	queued.ResetAbsoluteMouse = hooks.resetAbsoluteMouse
-	if !writeQueue(queue, queued) {
+	if !ok {
+		log.Debug("hid event dropped because websocket queue is closed")
 		return
 	}
 	jiggler.GetJiggler().Update()
@@ -483,53 +451,4 @@ func traceMessage(messageType int, data []byte) {
 	}
 
 	log.Debugf("received message %d: %v", messageType, data)
-}
-
-func writeQueue(queue chan hid.QueuedReport, report hid.QueuedReport) bool {
-	if !sendQueue(queue, report) {
-		report.Complete(false)
-		log.Debug("hid event dropped because websocket queue is closed")
-		return false
-	}
-	return true
-}
-
-// sendQueue hands an event to a HID writer without ever blocking. A host that
-// has stopped accepting HID reports backs the queue up, and blocking here would
-// stall the websocket read loop, so heartbeats would stop being read and the
-// session would look dead. Reports whether the queue is still usable.
-func sendQueue(queue chan hid.QueuedReport, report hid.QueuedReport) (ok bool) {
-	if queue == nil {
-		return false
-	}
-
-	defer func() {
-		if r := recover(); r != nil {
-			ok = false
-		}
-	}()
-
-	// Only the read loop produces here, so evicting once is always enough to
-	// make room. The bound is a guard, not an expectation.
-	for range cap(queue) + 1 {
-		select {
-		case queue <- report:
-			return true
-		default:
-		}
-
-		// Drop the stalest report. HID reports carry absolute state rather
-		// than deltas, so the newest one describes the truth on its own and
-		// the backlog is worth losing. The evicted report still has to be
-		// completed, or the control reservation it holds is never released.
-		select {
-		case stale := <-queue:
-			if stale.Complete != nil {
-				stale.Complete(false)
-			}
-		default:
-		}
-	}
-
-	return true
 }

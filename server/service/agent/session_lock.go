@@ -4,6 +4,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"NanoKVM-Server/service/controlmode"
 )
 
 var (
@@ -173,6 +175,13 @@ func (l *SessionLock) Owner() string {
 
 	l.clearExpiredLocked(time.Now())
 	return l.ownerSessionID
+}
+
+// AllowsManualInput is the mode check of a manual input reservation: while the
+// agent has control and a chat session holds the input lock, a person's input
+// waits.
+func AllowsManualInput(mode controlmode.Mode) bool {
+	return mode != controlmode.ModePicoclaw || !GetSessionLock().BlocksManualInput()
 }
 
 func (l *SessionLock) BlocksManualInput() bool {

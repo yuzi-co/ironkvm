@@ -1,10 +1,8 @@
 package vnc
 
 import (
-	"context"
 	"errors"
 	"sync"
-	"time"
 
 	log "github.com/sirupsen/logrus"
 
@@ -15,10 +13,6 @@ import (
 	"NanoKVM-Server/service/vm/jiggler"
 )
 
-// manualPreemptTimeout matches the web UI websocket's: how long one report may
-// wait for an AI operation to give the HID back.
-const manualPreemptTimeout = 2 * time.Second
-
 // hidQueueLength matches the web UI websocket's queues.
 const hidQueueLength = 200
 
@@ -27,6 +21,7 @@ const hidQueueLength = 200
 // is arbitrated against MCP and PicoClaw exactly as a browser's is.
 type hidInput struct {
 	manual   *inputcontrol.ManualSession
+	reports  *hid.ManualQueue
 	keyboard chan hid.QueuedReport
 	mouse    chan hid.QueuedReport
 	workers  sync.WaitGroup
@@ -38,8 +33,10 @@ func NewHIDInput() Input {
 	h := hid.GetHid()
 	h.Open()
 
+	manual := inputcontrol.NewManualSession(controlmode.GetManager(), inputcontrol.GetCoordinator())
 	input := &hidInput{
-		manual:   inputcontrol.NewManualSession(controlmode.GetManager(), inputcontrol.GetCoordinator()),
+		manual:   manual,
+		reports:  hid.NewManualQueue(manual),
 		keyboard: make(chan hid.QueuedReport, hidQueueLength),
 		mouse:    make(chan hid.QueuedReport, hidQueueLength),
 	}
@@ -75,15 +72,9 @@ func (i *hidInput) Pointer(report []byte) {
 	i.queue(i.mouse, inputcontrol.ManualAbsoluteMouse, report, report[0] != 0, startCooldown)
 }
 
-// queue reserves the HID for manual input and hands the report to its writer.
-// It is the websocket's queueManualReport, with the same PicoClaw check.
+// queue hands the report to its writer under the manual reservation.
 func (i *hidInput) queue(queue chan hid.QueuedReport, kind inputcontrol.ManualReportKind, report []byte, held bool, startCooldown bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), manualPreemptTimeout)
-	defer cancel()
-
-	reservation, err := i.manual.ReserveWithCooldown(ctx, kind, held, startCooldown, func(mode controlmode.Mode) bool {
-		return mode != controlmode.ModePicoclaw || !agent.GetSessionLock().BlocksManualInput()
-	})
+	ok, err := i.reports.Queue(queue, kind, hid.QueuedReport{Data: report}, held, startCooldown, agent.AllowsManualInput)
 	if err != nil {
 		if errors.Is(err, inputcontrol.ErrManualInputBlocked) {
 			log.Debug("vnc: HID input dropped while PicoClaw session holds control")
@@ -92,20 +83,9 @@ func (i *hidInput) queue(queue chan hid.QueuedReport, kind inputcontrol.ManualRe
 		}
 		return
 	}
-
-	queued := hid.QueuedReport{
-		Data:               report,
-		Execute:            i.manual.Execute,
-		Complete:           reservation.Complete,
-		ResetKeyboard:      func() { i.manual.Reset(inputcontrol.ManualKeyboard) },
-		ResetRelativeMouse: func() { i.manual.Reset(inputcontrol.ManualRelativeMouse) },
-		ResetAbsoluteMouse: func() { i.manual.Reset(inputcontrol.ManualAbsoluteMouse) },
+	if ok {
+		jiggler.GetJiggler().Update()
 	}
-	if !sendQueue(queue, queued) {
-		queued.Complete(false)
-		return
-	}
-	jiggler.GetJiggler().Update()
 }
 
 // Close stops the writers, which release every key and button still held, and
@@ -117,27 +97,4 @@ func (i *hidInput) Close() {
 	})
 	i.workers.Wait()
 	i.manual.Close()
-}
-
-// sendQueue hands a report to a writer without blocking, as the websocket
-// does: when the queue is full the stalest report goes, because each report
-// carries absolute state and the newest one describes the truth on its own.
-// The evicted report is completed, so its reservation is released.
-func sendQueue(queue chan hid.QueuedReport, report hid.QueuedReport) bool {
-	for range cap(queue) + 1 {
-		select {
-		case queue <- report:
-			return true
-		default:
-		}
-
-		select {
-		case stale := <-queue:
-			if stale.Complete != nil {
-				stale.Complete(false)
-			}
-		default:
-		}
-	}
-	return false
 }
