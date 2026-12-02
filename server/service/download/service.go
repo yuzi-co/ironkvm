@@ -18,7 +18,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -141,12 +140,12 @@ func (s *Service) setDownloadFile(done chan struct{}, file string) {
 	}
 }
 
-func (s *Service) setDownloadProgress(done chan struct{}, percentage string) {
+func (s *Service) setDownloadProgress(done chan struct{}, loaded, total int64) {
 	s.downloadMutex.Lock()
 	defer s.downloadMutex.Unlock()
 
 	if s.downloadDone == done {
-		s.downloadPercentage = percentage
+		s.downloadPercentage = utils.FormatPercentage(loaded, total)
 	}
 }
 
@@ -341,15 +340,15 @@ func (s *Service) DownloadImageFile(c *gin.Context) {
 		defer os.Remove(tempPath)
 
 		hasher := sha256.New()
-		lw := newLoggingWriter(io.MultiWriter(out, hasher), c.Request.ContentLength, func(percentage string) {
-			s.setDownloadProgress(done, percentage)
+		lw := utils.NewProgressWriter(io.MultiWriter(out, hasher), c.Request.ContentLength, func(loaded, total int64) {
+			s.setDownloadProgress(done, loaded, total)
 		})
 		body := io.MultiReader(bytes.NewReader(head[:headSize]), part)
 		written, copyErr := io.Copy(lw, io.LimitReader(body, limit+1))
 		if copyErr == nil && written > limit {
 			copyErr = errNotEnoughSpace
 		}
-		lw.stopTicker()
+		lw.Stop()
 		// The bytes go to the card before the rename gives them the image's
 		// name, or a power cut could leave that name on a file with holes.
 		// No lock is held here: the sync of a large image takes long. A
@@ -507,8 +506,8 @@ func (s *Service) startRemoteDownload(c *gin.Context, rawURL string, expectedSHA
 	go func() {
 		defer cancel()
 
-		if err := s.downloadRemoteImage(ctx, rawURL, expectedSHA256, filename, func(percentage string) {
-			s.setDownloadProgress(done, percentage)
+		if err := s.downloadRemoteImage(ctx, rawURL, expectedSHA256, filename, func(loaded, total int64) {
+			s.setDownloadProgress(done, loaded, total)
 		}, install); err != nil {
 			if errors.Is(err, context.Canceled) {
 				log.Debug("Image download canceled")
@@ -553,7 +552,7 @@ func (s *Service) downloadRemoteImage(
 	rawURL string,
 	expectedSHA256 []byte,
 	filename string,
-	onProgress func(string),
+	onProgress func(loaded, total int64),
 	install func(tmp, dest string) error,
 ) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
@@ -591,7 +590,7 @@ func (s *Service) downloadRemoteImage(
 	defer os.Remove(tempPath)
 
 	hasher := sha256.New()
-	lw := newLoggingWriter(io.MultiWriter(tempFile, hasher), resp.ContentLength, onProgress)
+	lw := utils.NewProgressWriter(io.MultiWriter(tempFile, hasher), resp.ContentLength, onProgress)
 
 	// A server that understates Content-Length must not get past the check
 	// above, so the copy is bounded too.
@@ -599,7 +598,7 @@ func (s *Service) downloadRemoteImage(
 	if copyErr == nil && written > limit {
 		copyErr = errNotEnoughSpace
 	}
-	lw.stopTicker()
+	lw.Stop()
 	// As for an upload: the bytes go to the card before install names them,
 	// and outside the lock install may take. A download that was cancelled,
 	// failed or has the wrong checksum is removed on return and needs no sync.
@@ -635,64 +634,4 @@ func (s *Service) downloadRemoteImage(
 	}
 
 	return nil
-}
-
-type loggingWriter struct {
-	writer     io.Writer
-	total      atomic.Int64
-	totalSize  int64
-	ticker     *time.Ticker
-	done       chan struct{}
-	stopOnce   sync.Once
-	onProgress func(string)
-}
-
-func newLoggingWriter(writer io.Writer, totalSize int64, onProgress func(string)) *loggingWriter {
-	lw := &loggingWriter{
-		writer:     writer,
-		totalSize:  totalSize,
-		onProgress: onProgress,
-	}
-	lw.startTicker()
-	return lw
-}
-
-func (lw *loggingWriter) startTicker() {
-	lw.ticker = time.NewTicker(2500 * time.Millisecond)
-	lw.done = make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-lw.done:
-				return
-			case <-lw.ticker.C:
-				lw.updateProgress()
-			}
-		}
-	}()
-}
-
-func (lw *loggingWriter) stopTicker() {
-	if lw == nil {
-		return
-	}
-	lw.stopOnce.Do(func() {
-		lw.ticker.Stop()
-		close(lw.done)
-	})
-}
-
-func (lw *loggingWriter) updateProgress() {
-	if lw.totalSize <= 0 || lw.onProgress == nil {
-		return
-	}
-
-	percentage := float64(lw.total.Load()) / float64(lw.totalSize) * 100
-	lw.onProgress(fmt.Sprintf("%.2f%%", percentage))
-}
-
-func (lw *loggingWriter) Write(p []byte) (int, error) {
-	n, err := lw.writer.Write(p)
-	lw.total.Add(int64(n))
-	return n, err
 }
