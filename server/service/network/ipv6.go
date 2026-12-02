@@ -1,7 +1,6 @@
 package network
 
 import (
-	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
@@ -76,13 +75,8 @@ func defaultIPv6Config() ipv6Config {
 // readIPv6Config returns the saved setting. A missing or unreadable file is the
 // default, which is what the kernel does without anyone's help.
 func readIPv6Config() ipv6Config {
-	data, err := os.ReadFile(ipv6ConfigFile)
-	if err != nil {
-		return defaultIPv6Config()
-	}
-
 	var config ipv6Config
-	if err := json.Unmarshal(data, &config); err != nil {
+	if found, err := atomicfile.ReadJSON(ipv6ConfigFile, &config); !found || err != nil {
 		return defaultIPv6Config()
 	}
 
@@ -101,15 +95,7 @@ func readIPv6Config() ipv6Config {
 }
 
 func writeIPv6Config(config ipv6Config) error {
-	data, err := json.Marshal(config)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(ipv6ConfigFile), 0o755); err != nil {
-		return err
-	}
-
-	return atomicfile.WriteFile(ipv6ConfigFile, append(data, '\n'), 0o644)
+	return atomicfile.WriteJSON(ipv6ConfigFile, config, 0o644)
 }
 
 // validateIPv6Static rejects a setting that would leave the interface with an

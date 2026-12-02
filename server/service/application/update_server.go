@@ -1,12 +1,9 @@
 package application
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -134,17 +131,13 @@ func loadUpdateServerConfig() (UpdateServerConfig, error) {
 }
 
 func loadUpdateServerConfigFromPath(path string) (UpdateServerConfig, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return defaultUpdateServerConfig(), nil
-		}
-		return UpdateServerConfig{}, err
-	}
-
 	var cfg UpdateServerConfig
-	if err := json.Unmarshal(data, &cfg); err != nil {
-		return UpdateServerConfig{}, fmt.Errorf("decode update server config: %w", err)
+	found, err := atomicfile.ReadJSON(path, &cfg)
+	if err != nil {
+		return UpdateServerConfig{}, fmt.Errorf("read update server config: %w", err)
+	}
+	if !found {
+		return defaultUpdateServerConfig(), nil
 	}
 
 	normalizedURL, err := normalizeUpdateServerURL(cfg.URL)
@@ -166,18 +159,7 @@ func saveUpdateServerConfig(cfg UpdateServerConfig) error {
 }
 
 func saveUpdateServerConfigToPath(path string, cfg UpdateServerConfig) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create update server config directory: %w", err)
-	}
-
-	data, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode update server config: %w", err)
-	}
-	data = append(data, '\n')
-
-	if err := atomicfile.WriteFile(path, data, 0o600); err != nil {
+	if err := atomicfile.WriteJSON(path, cfg, 0o600); err != nil {
 		return fmt.Errorf("replace update server config: %w", err)
 	}
 

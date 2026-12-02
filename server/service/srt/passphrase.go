@@ -2,8 +2,6 @@ package srt
 
 import (
 	"errors"
-	"os"
-	"strings"
 
 	"NanoKVM-Server/utils/atomicfile"
 )
@@ -49,18 +47,7 @@ type FilePassphrase struct {
 }
 
 func (f FilePassphrase) Get() (string, bool, error) {
-	data, err := os.ReadFile(f.Path)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	passphrase := strings.TrimRight(string(data), "\n")
-	if passphrase == "" {
-		return "", false, nil
-	}
-	return passphrase, true, nil
+	return atomicfile.ReadSecret(f.Path)
 }
 
 // Set writes the passphrase through a temporary file and a rename, so a

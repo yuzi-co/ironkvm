@@ -14,7 +14,6 @@ package ventoy
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -205,14 +204,8 @@ func inDrive() (bool, error) {
 // loadState reads state.json, and draws the disk's identity the first time.
 func (s *Service) loadState() (state, error) {
 	var st state
-	data, err := os.ReadFile(inDir(stateName))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return st, err
-	}
-	if err == nil {
-		if err := json.Unmarshal(data, &st); err != nil {
-			return state{}, fmt.Errorf("read %s: %w", stateName, err)
-		}
+	if _, err := atomicfile.ReadJSON(inDir(stateName), &st); err != nil {
+		return state{}, fmt.Errorf("read %s: %w", stateName, err)
 	}
 	if len(st.UUID) != 32 || len(st.Signature) != 8 || st.Serial == 0 {
 		var id [24]byte
@@ -227,14 +220,7 @@ func (s *Service) loadState() (state, error) {
 }
 
 func (s *Service) saveState(st state) error {
-	if err := os.MkdirAll(Dir, 0o755); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(st, "", "  ")
-	if err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(inDir(stateName), data, 0o644)
+	return atomicfile.WriteJSON(inDir(stateName), st, 0o644)
 }
 
 func (st state) identity() (Identity, error) {

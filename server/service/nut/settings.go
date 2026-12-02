@@ -72,14 +72,8 @@ type FilePassword struct {
 
 // Get returns the password, empty when there is none.
 func (f FilePassword) Get() (string, error) {
-	data, err := os.ReadFile(f.Path)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimRight(string(data), "\n"), nil
+	password, _, err := atomicfile.ReadSecret(f.Path)
+	return password, err
 }
 
 // Set writes the password through a temporary file and a rename, so a reader

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 
 	"NanoKVM-Server/authn"
@@ -74,31 +73,9 @@ func loadConfigFromPath(path string) (Config, error) {
 }
 
 func saveConfigToPath(path string, cfg Config) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("create MCP config directory: %w", err)
-	}
-
-	data, err := json.MarshalIndent(cfg, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode MCP config: %w", err)
-	}
-	data = append(data, '\n')
-
-	if err := atomicfile.WriteFile(path, data, 0o600); err != nil {
+	defer cached.Forget()
+	if err := atomicfile.WriteJSON(path, cfg, 0o600); err != nil {
 		return fmt.Errorf("replace MCP config: %w", err)
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		return fmt.Errorf("set MCP config permissions: %w", err)
-	}
-
-	directory, err := os.Open(dir)
-	if err == nil {
-		if syncErr := directory.Sync(); syncErr != nil {
-			_ = directory.Close()
-			return fmt.Errorf("sync MCP config directory: %w", syncErr)
-		}
-		_ = directory.Close()
 	}
 
 	return nil

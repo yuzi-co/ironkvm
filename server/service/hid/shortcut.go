@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/utils/atomicfile"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -101,12 +102,7 @@ func loadShortcuts() (*ShortcutStore, error) {
 }
 
 func saveShortcuts(store *ShortcutStore) error {
-	data, err := json.Marshal(store)
-	if err != nil {
-		return err
-	}
-
-	return os.WriteFile(shortcutFile, data, 0644)
+	return atomicfile.WriteJSON(shortcutFile, store, 0o644)
 }
 
 func listShortcuts() ([]proto.Shortcut, error) {

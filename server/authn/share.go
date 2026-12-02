@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -273,15 +272,5 @@ func (s *ShareStore) loadLocked() ([]ShareLink, error) {
 
 func (s *ShareStore) saveLocked(links []ShareLink) error {
 	s.haveLoad = false
-	data, err := json.MarshalIndent(shareDatabase{Version: shareFileVersion, Links: links}, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-
-	directory := filepath.Dir(s.path)
-	if err = os.MkdirAll(directory, 0o755); err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(s.path, data, 0o600)
+	return atomicfile.WriteJSON(s.path, shareDatabase{Version: shareFileVersion, Links: links}, 0o600)
 }

@@ -1,7 +1,6 @@
 package watchdog
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -59,15 +58,8 @@ type Log struct {
 func OpenLog(dir string) *Log {
 	l := &Log{dir: dir}
 
-	data, err := os.ReadFile(filepath.Join(dir, logFile))
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			log.Errorf("watchdog: read the action log: %s", err)
-		}
-		return l
-	}
-	if err := json.Unmarshal(data, &l.entries); err != nil {
-		log.Errorf("watchdog: the action log is not valid, starting a new one: %s", err)
+	if _, err := atomicfile.ReadJSON(filepath.Join(dir, logFile), &l.entries); err != nil {
+		log.Errorf("watchdog: cannot read the action log, starting a new one: %s", err)
 		l.entries = nil
 	}
 	return l
@@ -112,12 +104,7 @@ func (l *Log) Add(e Entry, jpeg []byte) error {
 // saveLocked writes the log by rename, so a power cut leaves the old file or
 // the new one and never half of one.
 func (l *Log) saveLocked() error {
-	data, err := json.MarshalIndent(l.entries, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	return atomicfile.WriteFile(filepath.Join(l.dir, logFile), data, 0o600)
+	return atomicfile.WriteJSON(filepath.Join(l.dir, logFile), l.entries, 0o600)
 }
 
 // Entries returns the log, newest first.

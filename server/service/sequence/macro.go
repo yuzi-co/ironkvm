@@ -60,12 +60,7 @@ func loadMacros() (*macroStore, error) {
 // saveMacros writes the file through a rename, so a power cut during the
 // write leaves the old file rather than half of the new one.
 func saveMacros(store *macroStore) error {
-	data, err := json.Marshal(store)
-	if err != nil {
-		return err
-	}
-
-	return atomicfile.WriteFile(macroFile, data, 0o644)
+	return atomicfile.WriteJSON(macroFile, store, 0o644)
 }
 
 func listMacros() ([]proto.Macro, error) {

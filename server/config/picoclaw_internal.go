@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"NanoKVM-Server/utils/atomicfile"
 )
 
 const (
@@ -42,7 +44,7 @@ func GetPicoclawInternalToken() (string, error) {
 	if err := os.MkdirAll(filepath.Dir(picoclawInternalTokenFile), 0o755); err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(picoclawInternalTokenFile, []byte(token+"\n"), 0o600); err != nil {
+	if err := atomicfile.WriteFile(picoclawInternalTokenFile, []byte(token+"\n"), 0o600); err != nil {
 		return "", err
 	}
 

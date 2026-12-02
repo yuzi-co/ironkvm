@@ -1,12 +1,9 @@
 package notify
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -225,16 +222,13 @@ func (st *Store) Load() (Settings, error) {
 }
 
 func (st *Store) loadLocked() (Settings, error) {
-	data, err := os.ReadFile(st.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return Settings{}.WithDefaults(), nil
+	var s Settings
+	found, err := atomicfile.ReadJSON(st.path, &s)
+	if found && err != nil {
+		return Settings{}, errors.New("the notification settings file is not valid JSON")
 	}
 	if err != nil {
 		return Settings{}, err
-	}
-	var s Settings
-	if err := json.Unmarshal(data, &s); err != nil {
-		return Settings{}, errors.New("the notification settings file is not valid JSON")
 	}
 	return s.WithDefaults(), nil
 }
@@ -264,17 +258,7 @@ func (st *Store) Update(fn func(*Settings) error) (Settings, error) {
 }
 
 func (st *Store) save(s Settings) error {
-	data, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-
-	dir := filepath.Dir(st.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	return atomicfile.WriteFile(st.path, data, 0o600)
+	return atomicfile.WriteJSON(st.path, s, 0o600)
 }
 
 // hint shows where a secret URL points without the part that is secret: the

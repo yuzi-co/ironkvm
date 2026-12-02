@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"NanoKVM-Server/proto"
+	"NanoKVM-Server/utils/atomicfile"
 )
 
 // TiersFile is a variable so tests can point it at a directory.
@@ -67,7 +68,7 @@ func CurrentTiers() Tiers {
 			MCP   *[]Tier `json:"mcp"`
 			Agent *[]Tier `json:"agent"`
 		}
-		if readJSON(TiersFile, &stored) == nil {
+		if found, err := atomicfile.ReadJSON(TiersFile, &stored); found && err == nil {
 			if stored.MCP != nil {
 				tiers.MCP = normalizeTiers(*stored.MCP)
 			}
@@ -93,7 +94,7 @@ func SaveTiers(t Tiers) (Tiers, error) {
 
 	fileMu.Lock()
 	defer fileMu.Unlock()
-	if err := writeJSON(TiersFile, t); err != nil {
+	if err := atomicfile.WriteJSON(TiersFile, t, 0o644); err != nil {
 		return Tiers{}, err
 	}
 	tiers, tiersLoaded = t, true
