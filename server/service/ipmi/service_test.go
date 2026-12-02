@@ -142,8 +142,8 @@ func TestALoginWorksWithBothSuites(t *testing.T) {
 		if _, _, err := c.command(netFnApp, cmdGetDeviceID, nil); !errors.Is(err, errNoAnswer) {
 			t.Fatalf("suite %d: the closed session still answers: %v", suite, err)
 		}
-		if len(env.limiter.succeeded) != 1 {
-			t.Fatalf("limiter successes %v", env.limiter.succeeded)
+		if succeeded, _ := env.limiter.seen(); len(succeeded) != 1 {
+			t.Fatalf("limiter successes %v", succeeded)
 		}
 	}
 }
@@ -161,8 +161,8 @@ func TestAWrongPasswordFailsAtRAKP3(t *testing.T) {
 	if err != nil || status != statusInvalidIntegrityChk {
 		t.Fatalf("status %#x, %v", status, err)
 	}
-	if len(env.limiter.failed) != 1 || env.limiter.failed[0] != "127.0.0.1/"+adminName {
-		t.Fatalf("limiter failures %v", env.limiter.failed)
+	if _, failed := env.limiter.seen(); len(failed) != 1 || failed[0] != "127.0.0.1/"+adminName {
+		t.Fatalf("limiter failures %v", failed)
 	}
 	env.service.mu.Lock()
 	n := len(env.service.sessions)

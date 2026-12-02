@@ -114,6 +114,13 @@ func (l *fakeLimiter) Succeeded(ip, username string) {
 	l.succeeded = append(l.succeeded, ip+"/"+username)
 }
 
+// seen returns the logins recorded so far.
+func (l *fakeLimiter) seen() (succeeded, failed []string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.succeeded, l.failed
+}
+
 // The accounts every test service has. "operator" is a user account, which
 // IPMI limits to USER.
 const (
