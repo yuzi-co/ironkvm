@@ -10,7 +10,7 @@ allowBuilds:
 
 # pnpm 11 reads its settings from this file rather than from package.json.
 #
-# Three packages are held above what their parents ask for, because the parent
+# Four packages are held above what their parents ask for, because the parent
 # resolves a version below the one that carries the fix:
 #
 #   esbuild      GHSA-g7r4-m6w7-qqqr, an esbuild dev server that reads
@@ -22,14 +22,19 @@ allowBuilds:
 #                7.29.0, and eslint-plugin-react-hooks 7 is a second parent
 #                since it carries the React Compiler.
 #   minimatch    GHSA-g3hv-75wg-m249, a denial of service through globparts
-#                amplification, is fixed in 11.0.1. eslint 10 and
+#                amplification, is fixed in 11.0.1, and GHSA-3924-r96c-gp9w, a cache key
+#                that skips the weighting, in 11.0.10. eslint 10 and
 #                typescript-estree ask for ^10. Their calls work unchanged on 11.
 #
-# None of the three is reachable from a built artefact: vite 8 builds with
+#   semver@6     GHSA-rfgr-cjwv-66j6, a regular expression denial of service,
+#                is fixed in 6.3.2. @babel/core and its helpers resolve 6.3.1.
+#
+# None of the four is reachable from a built artefact: vite 8 builds with
 # rolldown, and nothing here runs jotai's babel plugin or the compiler
 # transform. Both floors are kept so that a future parent cannot quietly pull
 # the vulnerable version back in.
 overrides:
   esbuild: ^0.28.1
   '@babel/core': ^7.29.6
-  minimatch: ^11.0.1
+  minimatch: ^11.0.10
+  semver@6: ^6.3.2
