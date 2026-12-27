@@ -15,7 +15,7 @@ import (
 // releases. Each release publishes sha256.txt with the sum of its Linux
 // archive; the archive is checked against it, and the three files the disk
 // needs are then taken out of it as the pinned release's are. The layout the
-// disk is built with is Ventoy2Disk.sh 1.1.17's, so a release whose files do
+// disk is built with is Ventoy2Disk.sh 1.1.19's, so a release whose files do
 // not have the sizes that layout expects is refused before anything is
 // replaced.
 

@@ -15,7 +15,7 @@ type File = mkfs.File
 // sectorSize is the disk's logical sector size.
 const sectorSize = 512
 
-// The Ventoy disk as Ventoy2Disk.sh 1.1.17 lays it out in MBR style: boot.img
+// The Ventoy disk as Ventoy2Disk.sh 1.1.19 lays it out in MBR style: boot.img
 // in the MBR, core.img from sector 1, partition 1 from sector 2048, and the
 // 32 MB VTOYEFI partition right after it, starting on a multiple of 8
 // sectors. See format_ventoy_disk_mbr in tool/ventoy_lib.sh and the install

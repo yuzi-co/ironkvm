@@ -10,7 +10,7 @@ package ventoy
 type pinnedFile struct {
 	URL    string
 	SHA256 string
-	// Max bounds the download. The archive is 20,291,141 bytes.
+	// Max bounds the download. The archive is 20,287,824 bytes.
 	Max int64
 }
 
@@ -24,13 +24,13 @@ type releaseMember struct {
 }
 
 // Version is the pinned Ventoy release.
-const Version = "1.1.17"
+const Version = "1.1.19"
 
 // The pins are variables only so the tests can serve their own files;
 // nothing else changes them.
 var releaseArchive = pinnedFile{
-	URL:    "https://github.com/ventoy/Ventoy/releases/download/v1.1.17/ventoy-1.1.17-linux.tar.gz",
-	SHA256: "7fb4ed08cef6a6b4d39dd19260d8c80291a78dfdf9af7d461571e23cbbc43805",
+	URL:    "https://github.com/ventoy/Ventoy/releases/download/v1.1.19/ventoy-1.1.19-linux.tar.gz",
+	SHA256: "7eaa775fc5ecaef75ee81b5f0e98c976560db8e1d4032190ea8d70144da1e4a9",
 	Max:    64 << 20,
 }
 
@@ -45,23 +45,23 @@ const (
 var releaseMembers = []releaseMember{
 	{
 		// The MBR's boot code. VentoyWorker.sh copies its first 446 bytes.
-		Member: "./ventoy-1.1.17/boot/boot.img",
+		Member: "./ventoy-1.1.19/boot/boot.img",
 		Name:   bootName,
-		SHA256: "f37cbea83596aef9812f4d984d344b5103913505dfee40dc0025742ea54a6113",
+		SHA256: "b57001cea0d773ecafbb81c6f96d1ff81b5c93da3eb10f1b28f52195a382da2d",
 	},
 	{
 		// GRUB's core image, 2047 sectors, for sectors 1 to 2047.
-		Member: "./ventoy-1.1.17/boot/core.img.xz",
+		Member: "./ventoy-1.1.19/boot/core.img.xz",
 		Name:   coreName,
 		XZ:     true,
-		SHA256: "b6581090947e7cacbd3cee23dfe2216aee9ab368c6508c2c5f3490621e969b84",
+		SHA256: "6859cac8791ddddf96baa60b914efa2ef1a5b2d51c4ce91dc190eff5ffbccd23",
 	},
 	{
 		// The VTOYEFI partition, 32 MB.
-		Member: "./ventoy-1.1.17/ventoy/ventoy.disk.img.xz",
+		Member: "./ventoy-1.1.19/ventoy/ventoy.disk.img.xz",
 		Name:   efiName,
 		XZ:     true,
-		SHA256: "871f313d60d865a8ee307bc97c961e6cb619143288b4faf811efe9844ca1a003",
+		SHA256: "3fa7895d8128cd9965e674c8eeb01737d20e3271ee3f9888e2715840139b6d4f",
 	},
 }
 
