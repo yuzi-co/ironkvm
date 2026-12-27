@@ -109,7 +109,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 goroot=$(go env GOROOT)
 xc=src/vendor/golang.org/x/crypto
 
-# sha256 of the toolchain files this overlay is checked against (Go 1.26.11,
+# sha256 of the toolchain files this overlay is checked against (Go 1.27.5,
 # whose vendored golang.org/x/crypto is v0.46.1-0.20251210140736-7dacc380ba00):
 # the ones it replaces, and the ones whose types and calling conventions the
 # assembly relies on. Written against Go 1.25.0 and x/crypto v0.39.0. On the
@@ -117,8 +117,9 @@ xc=src/vendor/golang.org/x/crypto
 # overlay's copy is 1.26.11's with the same hook; cipher_suites.go, only in the
 # names of two TLS 1.2 suites; and chacha20poly1305_generic.go, which now also
 # refuses additional data that overlaps the output, a check SealTLS13 took.
-# Go 1.27 replaces the generic GHASH (ghash.go, gcmFieldElement) that
-# gcm_riscv64.go is built on, so that move is a port of the third part.
+# On the move to 1.27.5 (ironkvm-dist#203) three had changed: conn.go, so the
+# overlay's copy is 1.27.5's with the same hook; cipher_suites.go, in the lists
+# of suites that are off by default; and ghash.go, below.
 check() {
     sum=$(sha256sum "$goroot/$1" | cut -d' ' -f1)
     if [ "$sum" != "$2" ]; then
@@ -135,9 +136,11 @@ check $xc/internal/poly1305/sum_asm.go ce5f94aedd0ce3349a8a8655607bd0159d354902e
 check $xc/internal/poly1305/mac_noasm.go f5308cd6f14bab1b00963eeae8137d63fc5452db7f7d49276a56f457bfd89d2d
 check $xc/internal/poly1305/sum_generic.go b0094a2895d5bda42dcaaf57c0b31fc914c3b6c6aa6237aab0100a6d78346933
 check $xc/chacha20poly1305/chacha20poly1305_generic.go f3e04c8517e163f94ec2bb6e7b634ef239432ed7422b1d8695cfc446c8551181
-check src/crypto/tls/conn.go c5267d4cc54fef91f4346e82865bee81224599c080dd2c559b21e09dd1d7e7d6
-check src/crypto/tls/cipher_suites.go 6061822eaac77541fe38d46acdd4766eb70d2884f8bf84f3ce7f0471217ac73b
-# Third part (AES-GCM), unchanged from Go 1.25.0 to 1.26.11: the two files it
+check src/crypto/tls/conn.go 1d37dcde86dea47f8297cfc9dd8edaa1abf8b9adbf7121c1b241b4188680c0dc
+check src/crypto/tls/cipher_suites.go c4287a0bc707876b78f792f086944ce43b9622750b57a79f68ac1de6e468b2b1
+# Third part (AES-GCM), unchanged from Go 1.25.0 to 1.27.5 but for ghash.go,
+# whose generic GHASH is constant time since 1.27 and no longer has the field
+# element type that gcm_riscv64.go works with, which brings its own: the two files it
 # replaces, and the ones whose types, tables and generic functions the riscv64
 # code uses.
 fa=src/crypto/internal/fips140/aes
@@ -148,7 +151,7 @@ check $fa/aes_generic.go a33d0a61c315c185f168987c7a2f4035d78b1059e9981cf750b7bdf
 check $fa/gcm/gcm_noasm.go cfdf828aa34498dd358b86e7711abed4a6302eb1d09b0ade74951d51bedcd8b3
 check $fa/gcm/gcm.go bcb49a1b0727d616f716d1a2d6c67f8eb63d9095ab24b1424797ba08cd43427f
 check $fa/gcm/gcm_generic.go def1fd72eb31bd265956d1c1cc7212a0debdb0349f6edef349a5901ab3576b00
-check $fa/gcm/ghash.go 905a27c113c3837adbeb21f87e8acbe12abf2bfb5c018d0042930f691fdcba08
+check $fa/gcm/ghash.go bb45804af8a5c991d11ef27ebc60a13e6324a6a6d0603f79c01f20242ab6ebd3
 
 out=$(mktemp "${TMPDIR:-/tmp}/goroot-overlay.XXXXXX")
 {

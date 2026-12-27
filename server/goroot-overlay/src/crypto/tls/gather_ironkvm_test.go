@@ -45,13 +45,15 @@ func TestIronKVMGather(t *testing.T) {
 
 func testGather(t *testing.T, vers, suite uint16, flushAt int) {
 	c, s := localPipe(t)
-	cfg := testConfig.Clone()
-	cfg.MinVersion, cfg.MaxVersion = vers, vers
-	if suite != 0 && vers != VersionTLS13 {
-		cfg.CipherSuites = []uint16{suite}
+	clientCfg, serverCfg := testConfigClient.Clone(), testConfigServer.Clone()
+	for _, cfg := range []*Config{clientCfg, serverCfg} {
+		cfg.MinVersion, cfg.MaxVersion = vers, vers
+		if suite != 0 && vers != VersionTLS13 {
+			cfg.CipherSuites = []uint16{suite}
+		}
 	}
-	client := Client(c, cfg)
-	server := Server(s, cfg)
+	client := Client(c, clientCfg)
+	server := Server(s, serverCfg)
 
 	type result struct {
 		data []byte

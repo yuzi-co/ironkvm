@@ -2,11 +2,13 @@
 // goroot overlay. See goroot-overlay/overlay.sh and
 // goroot-overlay/aesgcm_riscv64_gen.py, which writes gcm_riscv64.s.
 //
-// The generic GCM (gcm_generic.go) encrypts H again and rebuilds a 16-entry
-// table of its multiples on every Seal and Open, then multiplies four bits at
-// a time. Here the table is 256 multiples of H (Shoup's 8-bit method), built
-// once per key in initGCM, and the multiplication and the counter mode are
-// assembly. Variable time, like the generic code it replaces.
+// The generic GCM (gcm_generic.go) encrypts H again on every Seal and Open and
+// multiplies in software: four bits at a time from a table up to Go 1.26, with
+// 32-bit integer multiplications since. Here the table is 256 multiples of H
+// (Shoup's 8-bit method), built once per key in initGCM, and the
+// multiplication and the counter mode are assembly. The table lookups are
+// variable time, as the generic GHASH was up to Go 1.26. Go 1.27 made that one
+// constant time; this code does not have that property.
 
 //go:build riscv64 && !purego
 
@@ -17,6 +19,30 @@ import (
 	"crypto/internal/fips140/subtle"
 	"crypto/internal/fips140deps/byteorder"
 )
+
+// gcmFieldElement represents a value in GF(2^128). The bits are stored in big
+// endian order: the coefficient of x^0 is v.low >> 63, that of x^127 is
+// v.high & 1. It and ghashDouble are Go 1.26's, which 1.27 removed.
+type gcmFieldElement struct {
+	low, high uint64
+}
+
+// ghashDouble returns the result of doubling an element of GF(2^128).
+func ghashDouble(x *gcmFieldElement) (double gcmFieldElement) {
+	msbSet := x.high&1 == 1
+
+	// Because of the bit-ordering, doubling is actually a right shift.
+	double.high = x.high >> 1
+	double.high |= x.low << 63
+	double.low = x.low >> 1
+
+	// x^128 is reduced by the polynomial 1+x+x^2+x^7+x^128.
+	if msbSet {
+		double.low ^= 0xe100000000000000
+	}
+
+	return
+}
 
 // ghashTable8 holds b*H for every byte b, in the bit order of the generic
 // code's field elements: the byte's top bit is the coefficient of x^0. lo and

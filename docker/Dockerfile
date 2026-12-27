@@ -42,12 +42,12 @@ RUN wget -O /tmp/host-tools.tar.gz "$HOST_TOOLS_URL" \
 
 FROM base_apt AS golang
 
-ARG GO_VERSION=1.26.11
+ARG GO_VERSION=1.27.5
 # One sum for each architecture this image is built on. An architecture that is
 # not listed stops the build. A silent skip is the failure this whole change
 # exists to remove, so there is no fallback branch here.
-ARG GO_SHA256_AMD64=9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec
-ARG GO_SHA256_ARM64=6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e
+ARG GO_SHA256_AMD64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
 
 USER root
 # The mapping is explicit because `uname -m` does not name what go.dev

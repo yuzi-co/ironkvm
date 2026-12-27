@@ -36,7 +36,7 @@ func isolateAudit(t *testing.T) *audit.Store {
 type mcpSession struct {
 	t       *testing.T
 	handler http.Handler
-	id      string
+	version string
 	next    int
 }
 
@@ -47,8 +47,8 @@ func newSession(t *testing.T, devices Devices) *mcpSession {
 		OK: true, Width: 800, Height: 600, JPEG: []byte{0xff, 0xd8, 0xff},
 	}}, devices)
 	s := &mcpSession{t: t, handler: handler, next: 10}
-	rsp := s.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`)
-	s.id = rsp.Header().Get("Mcp-Session-Id")
+	s.post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`)
+	s.version = "2025-03-26"
 	return s
 }
 
@@ -59,9 +59,8 @@ func (s *mcpSession) post(body string) *httptest.ResponseRecorder {
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	// What APIKeyMiddleware does, and what a hostile client tries first.
 	req.Header.Set(audit.ClientHeader, "10.9.9.9")
-	if s.id != "" {
-		req.Header.Set("Mcp-Session-Id", s.id)
-		req.Header.Set("Mcp-Protocol-Version", "2025-03-26")
+	if s.version != "" {
+		req.Header.Set("Mcp-Protocol-Version", s.version)
 	}
 	s.handler.ServeHTTP(rec, req)
 	return rec

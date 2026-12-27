@@ -100,14 +100,13 @@ func TestMCPInitializeAndToolsList(t *testing.T) {
 		OK: true, Width: 800, Height: 600, JPEG: []byte{0xff, 0xd8, 0xff},
 	}}, Devices{})
 
-	request := func(method string, body string, sessionID string) *httptest.ResponseRecorder {
+	request := func(method string, body string, version string) *httptest.ResponseRecorder {
 		recorder := httptest.NewRecorder()
 		req := httptest.NewRequest(method, "/api/mcp", bytes.NewBufferString(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
-		if sessionID != "" {
-			req.Header.Set("Mcp-Session-Id", sessionID)
-			req.Header.Set("Mcp-Protocol-Version", "2025-03-26")
+		if version != "" {
+			req.Header.Set("Mcp-Protocol-Version", version)
 		}
 		handler.ServeHTTP(recorder, req)
 		return recorder
@@ -120,17 +119,18 @@ func TestMCPInitializeAndToolsList(t *testing.T) {
 	if contentType := initialize.Header().Get("Content-Type"); !strings.HasPrefix(contentType, "application/json") {
 		t.Fatalf("initialize content type=%q, want application/json", contentType)
 	}
-	sessionID := initialize.Header().Get("Mcp-Session-Id")
-	if sessionID == "" || !strings.Contains(initialize.Body.String(), "nanokvm-cube-remote-control") {
-		t.Fatalf("session=%q body=%s", sessionID, initialize.Body.String())
+	// The server is stateless, so it hands out no session.
+	if id := initialize.Header().Get("Mcp-Session-Id"); id != "" || !strings.Contains(initialize.Body.String(), "nanokvm-cube-remote-control") {
+		t.Fatalf("session=%q body=%s", id, initialize.Body.String())
 	}
 
-	initialized := request(http.MethodPost, `{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`, sessionID)
+	const version = "2025-03-26"
+	initialized := request(http.MethodPost, `{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`, version)
 	if initialized.Code != http.StatusAccepted {
 		t.Fatalf("initialized status=%d body=%s", initialized.Code, initialized.Body.String())
 	}
 
-	tools := request(http.MethodPost, `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`, sessionID)
+	tools := request(http.MethodPost, `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`, version)
 	if tools.Code != http.StatusOK {
 		t.Fatalf("tools/list status=%d body=%s", tools.Code, tools.Body.String())
 	}
@@ -163,7 +163,7 @@ func TestMCPInitializeAndToolsList(t *testing.T) {
 	}
 	for _, call := range calls {
 		body := `{"jsonrpc":"2.0","id":` + fmt.Sprint(call.id) + `,"method":"tools/call","params":{"name":"` + call.name + `","arguments":` + call.arguments + `}}`
-		response := request(http.MethodPost, body, sessionID)
+		response := request(http.MethodPost, body, version)
 		if response.Code != http.StatusOK || strings.Contains(response.Body.String(), `"isError":true`) {
 			t.Fatalf("tools/call %s status=%d body=%s", call.name, response.Code, response.Body.String())
 		}
@@ -192,14 +192,14 @@ func TestMCPInitializeAndToolsList(t *testing.T) {
 	}
 	for _, call := range invalidCalls {
 		body := `{"jsonrpc":"2.0","id":` + fmt.Sprint(call.id) + `,"method":"tools/call","params":{"name":"` + call.name + `","arguments":` + call.arguments + `}}`
-		response := request(http.MethodPost, body, sessionID)
+		response := request(http.MethodPost, body, version)
 		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"isError":true`) {
 			t.Fatalf("invalid tools/call %s status=%d body=%s", call.name, response.Code, response.Body.String())
 		}
 	}
 
-	closed := request(http.MethodDelete, "", sessionID)
-	if closed.Code != http.StatusNoContent {
+	closed := request(http.MethodDelete, "", version)
+	if closed.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("delete status=%d body=%s", closed.Code, closed.Body.String())
 	}
 }
@@ -239,10 +239,7 @@ func TestMCPHandlerRejectsOversizedRequestBody(t *testing.T) {
 	req.Header.Set("Accept", "application/json, text/event-stream")
 
 	handler.ServeHTTP(recorder, req)
-	if recorder.Code == http.StatusOK {
-		t.Fatalf("oversized request was accepted: status=%d", recorder.Code)
-	}
-	if !strings.Contains(recorder.Body.String(), "failed to read body") {
+	if recorder.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("unexpected oversized response: status=%d body=%q", recorder.Code, recorder.Body.String())
 	}
 }

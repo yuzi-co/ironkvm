@@ -60,13 +60,15 @@ func connectLikePicoClaw(t *testing.T, service *Service) *protocol.ClientSession
 	return session
 }
 
+// The client here is this module's go-sdk, which asks for the newest version.
+// PicoClaw's own, older one asks for 2025-11-25, as jsonRPCBody does.
 func TestPicoClawClientNegotiatesItsProtocolVersion(t *testing.T) {
 	service, _, _ := newMCPActionTestService(t)
 	session := connectLikePicoClaw(t, service)
 
 	result := session.InitializeResult()
-	if result.ProtocolVersion != "2025-11-25" {
-		t.Fatalf("protocolVersion = %q, want the client's 2025-11-25", result.ProtocolVersion)
+	if result.ProtocolVersion != "2026-07-28" {
+		t.Fatalf("protocolVersion = %q, want the client's 2026-07-28", result.ProtocolVersion)
 	}
 	if result.ServerInfo.Name != "nanokvm" || result.ServerInfo.Version != "1.0.0" {
 		t.Fatalf("serverInfo = %+v", result.ServerInfo)
