@@ -289,7 +289,7 @@ func TestFollowRefusesADowngrade(t *testing.T) {
 }
 
 func TestFollowRefusesAnOlderRelease(t *testing.T) {
-	if compareReleases("0.81.2-r1", pinRelease) <= 0 || compareReleases("0.81.1-r9", pinRelease) >= 0 ||
+	if compareReleases("0.81.5-r1", pinRelease) <= 0 || compareReleases("0.81.4-r9", pinRelease) >= 0 ||
 		compareReleases("0.81.10-r0", "0.81.9-r0") <= 0 || compareReleases(pinRelease, pinRelease) != 0 {
 		t.Fatal("compareReleases orders Alpine versions wrongly")
 	}

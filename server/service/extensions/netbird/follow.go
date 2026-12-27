@@ -59,7 +59,7 @@ const (
 	indexMax = 16 << 20
 	// indexTextMax bounds APKINDEX inside it, decompressed; 8.8 MB then.
 	indexTextMax = 64 << 20
-	// installedMax bounds the entry's installed size (I:); 0.81.2-r0's is
+	// installedMax bounds the entry's installed size (I:); 0.81.5-r0's is
 	// 43.5 MB.
 	installedMax = 96 << 20
 	// pkginfoMax bounds the package's .PKGINFO.
@@ -77,7 +77,7 @@ var indexURL = "https://dl-cdn.alpinelinux.org/alpine/v3.24/community/riscv64/" 
 // indexEntry is the part of an APKINDEX record the install uses.
 type indexEntry struct {
 	Name      string // P:
-	Release   string // V:, such as 0.81.2-r0
+	Release   string // V:, such as 0.81.5-r0
 	Arch      string // A:
 	Size      int64  // S:, the package file's size
 	Installed int64  // I:, the installed size
